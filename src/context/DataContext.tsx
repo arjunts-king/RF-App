@@ -243,6 +243,13 @@ interface DataContextType {
       finalDestinationId: string;
     }>
   ) => { updatedCount: number };
+  bulkUpdateSalesInvoiceCartons: (
+    updates: Array<{
+      invoiceId: string;
+      totalCartons: number;
+      lineCartons?: Record<string, number>;
+    }>
+  ) => { updatedCount: number };
   addInvoiceRealization: (invoiceId: string, realization: Omit<RealizationRecord, 'id' | 'createdAt' | 'createdBy'>) => { success: boolean; message?: string };
   updateInvoiceSettlement: (
     invoiceId: string,
@@ -2020,6 +2027,78 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
       safeSet(`${DB_PREFIX}sales_invoices`, nextInvoices);
       logAudit('EDIT', 'SalesInvoice', 'Bulk Port Correction', {
         newValues: { updatedCount, invoiceIds: updates.map((u) => u.invoiceId) }
+      });
+    }
+
+    return { updatedCount };
+  };
+
+  const bulkUpdateSalesInvoiceCartons = (
+    updates: Array<{
+      invoiceId: string;
+      totalCartons: number;
+      lineCartons?: Record<string, number>;
+    }>
+  ): { updatedCount: number } => {
+    if (!permissions.canCreateEditSales) {
+      showToast('Unauthorized: You do not have permission to edit sales invoices.', 'error');
+      return { updatedCount: 0 };
+    }
+    if (!updates || updates.length === 0) return { updatedCount: 0 };
+
+    const updateById = new Map(updates.map((u) => [u.invoiceId, u]));
+    let updatedCount = 0;
+
+    const nextInvoices = salesInvoices.map((inv) => {
+      const u = updateById.get(inv.id);
+      if (!u) return inv;
+
+      const targetTotal = Math.max(0, Math.round(Number(u.totalCartons) || 0));
+      const lines = inv.lineItems || [];
+      let nextLines = lines;
+
+      if (lines.length > 0) {
+        if (u.lineCartons && Object.keys(u.lineCartons).length > 0) {
+          nextLines = lines.map((l) => ({
+            ...l,
+            cartonsCount:
+              u.lineCartons![l.id] !== undefined
+                ? Math.max(0, Math.round(Number(u.lineCartons![l.id]) || 0))
+                : l.cartonsCount
+          }));
+        } else if (lines.length === 1) {
+          nextLines = [{ ...lines[0], cartonsCount: targetTotal }];
+        } else {
+          // Distribute integer cartons proportionally by weightKg so line sums match targetTotal
+          const totalWt = lines.reduce((s, l) => s + (Number(l.weightKg) || 0), 0);
+          let remaining = targetTotal;
+          nextLines = lines.map((l, idx) => {
+            if (idx === lines.length - 1) {
+              return { ...l, cartonsCount: Math.max(0, remaining) };
+            }
+            const share = totalWt > 0 ? (Number(l.weightKg) || 0) / totalWt : 1 / lines.length;
+            const alloc = Math.min(remaining, Math.max(0, Math.round(targetTotal * share)));
+            remaining -= alloc;
+            return { ...l, cartonsCount: alloc };
+          });
+        }
+      }
+
+      updatedCount++;
+      return {
+        ...inv,
+        totalCartons: targetTotal,
+        lineItems: nextLines,
+        updatedAt: new Date().toISOString()
+      };
+    });
+
+    if (updatedCount > 0) {
+      mutatedKeysRef.current.add('sales_invoices');
+      setSalesInvoices(nextInvoices);
+      safeSet(`${DB_PREFIX}sales_invoices`, nextInvoices);
+      logAudit('EDIT', 'SalesInvoice', 'Bulk Carton Correction', {
+        newValues: { updatedCount, financialYear, invoiceIds: updates.map((u) => u.invoiceId) }
       });
     }
 
@@ -8209,6 +8288,7 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
     addSalesInvoice,
     updateSalesInvoice,
     bulkUpdateSalesInvoicePorts,
+    bulkUpdateSalesInvoiceCartons,
     addInvoiceRealization,
     updateInvoiceSettlement,
     deleteInvoiceRealization,
