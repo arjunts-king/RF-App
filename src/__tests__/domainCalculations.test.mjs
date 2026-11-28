@@ -7012,6 +7012,12 @@ test('Species Head completeness: custom/unlinked Vannamei, Poovalan, and Deepsea
   assert.equal(matchedWeight, 18270.6);
 });
 
+test('Financial Year window isolation: FY 2026-27 keeps seafood_v2_ prefix while FY 2025-26 uses isolated seafood_fy2526_ prefix', async () => {
+  const { getDbPrefixForFinancialYear } = await import('../utils/financialYear.ts');
+  assert.equal(getDbPrefixForFinancialYear('2026-27'), 'seafood_v2_');
+  assert.equal(getDbPrefixForFinancialYear('2025-26'), 'seafood_fy2526_');
+});
+
 
 
 

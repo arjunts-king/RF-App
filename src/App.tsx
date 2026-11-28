@@ -1,6 +1,7 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { DataProvider } from './context/DataContext';
+import { FinancialYearProvider, useFinancialYear } from './context/FinancialYearContext';
 import { ToastProvider } from './context/ToastContext';
 import { LiquidGlassProvider, useLiquidGlass } from './context/LiquidGlassContext';
 import { Navbar, ActiveModuleType } from './components/common/Navbar';
@@ -702,16 +703,25 @@ const MainLayout: React.FC = () => {
   );
 };
 
+const YearScopedProviders: React.FC = () => {
+  const { activeFinancialYear } = useFinancialYear();
+  return (
+    <DataProvider key={activeFinancialYear} financialYear={activeFinancialYear}>
+      <PerformanceProvider key={`perf-${activeFinancialYear}`} financialYear={activeFinancialYear}>
+        <MainLayout />
+      </PerformanceProvider>
+    </DataProvider>
+  );
+};
+
 export default function App() {
   return (
     <LiquidGlassProvider>
       <AuthProvider>
         <ToastProvider>
-          <DataProvider>
-            <PerformanceProvider>
-              <MainLayout />
-            </PerformanceProvider>
-          </DataProvider>
+          <FinancialYearProvider>
+            <YearScopedProviders />
+          </FinancialYearProvider>
         </ToastProvider>
       </AuthProvider>
     </LiquidGlassProvider>

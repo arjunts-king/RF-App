@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
+import { useFinancialYear, type FinancialYearWindow } from '../../context/FinancialYearContext';
 import { Species } from '../../types';
 import { RoleSwitcher } from '../common/RoleSwitcher';
 import { Carousel } from '../common/Carousel';
@@ -30,6 +31,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenCommandPalette
 }) => {
   const { currentUser, permissions } = useAuth();
+  const { activeFinancialYear, setActiveFinancialYear } = useFinancialYear();
   const {
     purchases,
     processingEntries,
@@ -179,8 +181,30 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <div className="flex items-center gap-2 flex-wrap">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-rose-100/80 text-rose-800 border border-rose-200">
                 <span className="w-2 h-2 rounded-full bg-rose-600 animate-pulse" />
-                {businessSettings.financialYear} Active Session
+                FY {activeFinancialYear} Window
               </span>
+
+              {/* Financial Year Window Switcher */}
+              <div className="inline-flex items-center p-0.5 rounded-full bg-white border border-gray-200 shadow-2xs">
+                {(['2025-26', '2026-27'] as FinancialYearWindow[]).map((fy) => {
+                  const isActive = activeFinancialYear === fy;
+                  return (
+                    <button
+                      key={fy}
+                      type="button"
+                      onClick={() => setActiveFinancialYear(fy)}
+                      className={`px-3 py-1 rounded-full text-xs font-bold transition-all ${
+                        isActive
+                          ? 'bg-rose-600 text-white shadow-2xs'
+                          : 'text-ink-600 hover:text-rose-700 hover:bg-rose-50/60'
+                      }`}
+                    >
+                      FY {fy}
+                    </button>
+                  );
+                })}
+              </div>
+
               <RoleSwitcher />
               <span className="text-xs text-ink-500 font-medium hidden sm:inline">
                 {businessSettings.businessName} · {businessSettings.tagline}

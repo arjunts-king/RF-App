@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
+import { useFinancialYear, type FinancialYearWindow } from '../../context/FinancialYearContext';
 import { useLiquidGlass } from '../../context/LiquidGlassContext';
 import { RoleBadge } from './RoleBadge';
 import { RoleSwitcher } from './RoleSwitcher';
@@ -62,6 +63,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenCommandPalette
 }) => {
   const { currentUser, permissions } = useAuth();
+  const { activeFinancialYear, setActiveFinancialYear } = useFinancialYear();
   const { isOnline, offlineQueue, syncOfflineQueue, businessSettings, purchases, processingEntries, salesInvoices } = useData();
   const { reduceTransparency, setReduceTransparency, reduceMotion, setReduceMotion, ambientGlow, setAmbientGlow } = useLiquidGlass();
   const [showProfile, setShowProfile] = useState(false);
@@ -305,9 +307,37 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <span className="text-sm font-black tracking-tight text-ink-900 group-hover:text-rose-700 transition">
                     {businessSettings.businessName}
                   </span>
-                  <span className="text-[10px] font-bold text-rose-700 bg-rose-50 px-1.5 py-0.2 rounded border border-rose-200">
-                    {businessSettings.financialYear}
-                  </span>
+                  <div
+                    className="inline-flex items-center p-0.5 rounded-md bg-rose-50 border border-rose-200"
+                    onClick={(e) => e.stopPropagation()}
+                    title="Switch Financial Year Window"
+                  >
+                    {(['2025-26', '2026-27'] as FinancialYearWindow[]).map((fy) => (
+                      <span
+                        key={fy}
+                        role="button"
+                        tabIndex={0}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActiveFinancialYear(fy);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setActiveFinancialYear(fy);
+                          }
+                        }}
+                        className={`text-[10px] font-bold px-1.5 py-0.2 rounded cursor-pointer transition ${
+                          activeFinancialYear === fy
+                            ? 'bg-rose-600 text-white'
+                            : 'text-rose-700 hover:bg-rose-100'
+                        }`}
+                      >
+                        {fy}
+                      </span>
+                    ))}
+                  </div>
                 </div>
                 <p className="text-[11px] text-ink-500 font-medium leading-none mt-0.5 truncate max-w-[190px]">
                   {businessSettings.tagline}

@@ -37,6 +37,7 @@ import {
 } from '../types';
 import { normalizePortKey, deduplicatePortsWithInvoices, restoreMissingPorts } from '../utils/portDeduplication';
 import { relinkSalesInvoiceLineSpecies } from '../utils/productMatching';
+import { getDbPrefixForFinancialYear, type FinancialYearWindow } from './FinancialYearContext';
 import {
   DEFAULT_BUSINESS_SETTINGS,
   INITIAL_SUPPLIERS,
@@ -380,12 +381,16 @@ interface DataContextType {
 
 const DataContext = createContext<DataContextType | undefined>(undefined);
 
-export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+export const DataProvider: React.FC<{ children: ReactNode; financialYear?: FinancialYearWindow }> = ({
+  children,
+  financialYear = '2026-27'
+}) => {
   const { currentUser, permissions } = useAuth();
   const { showToast } = useToast();
 
-  // Fresh storage key version v2 to ensure clean empty slate on update
-  const DB_PREFIX = 'seafood_v2_';
+  // Isolated storage prefix per Financial Year Window ('seafood_v2_' for 2026-27, 'seafood_fy2526_' for 2025-26)
+  const isPreviousFy = financialYear === '2025-26';
+  const DB_PREFIX = getDbPrefixForFinancialYear(financialYear);
   const SALES_DATASET_VERSION = 'v74_authentic_commercial_species_heads_v11';
   const PURCHASE_DATASET_VERSION = 'v29_purchase_species_isolated_v1';
 
@@ -425,7 +430,10 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const [businessSettings, setBusinessSettings] = useState<BusinessSettings>(() => {
     const saved = localStorage.getItem(`${DB_PREFIX}settings`);
-    return saved ? JSON.parse(saved) : DEFAULT_BUSINESS_SETTINGS;
+    if (saved) return JSON.parse(saved);
+    return isPreviousFy
+      ? { ...DEFAULT_BUSINESS_SETTINGS, financialYear: '2025-2026' }
+      : DEFAULT_BUSINESS_SETTINGS;
   });
 
   const [suppliers, setSuppliers] = useState<Supplier[]>(() => {
@@ -778,22 +786,26 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const [processingEntries, setProcessingEntries] = useState<DailyProcessingEntry[]>(() => {
     const saved = localStorage.getItem(`${DB_PREFIX}processing_entries`);
-    return saved ? JSON.parse(saved) : INITIAL_PROCESSING_ENTRIES;
+    return saved ? JSON.parse(saved) : (isPreviousFy ? [] : INITIAL_PROCESSING_ENTRIES);
   });
 
   const [salesInvoices, setSalesInvoices] = useState<SalesInvoice[]>(() => {
     const currentVersion = localStorage.getItem(`${DB_PREFIX}sales_dataset_version`);
 
-    // Force-sync to pure 71 uploaded export invoices from the uploaded Excel
+    // Force-sync to pure 71 uploaded export invoices for FY 2026-27; start clean empty for FY 2025-26
     if (currentVersion !== SALES_DATASET_VERSION) {
-      const sortedVerified = sortSalesInvoicesByNumber(VERIFIED_SALES_INVOICES);
       safeSet(`${DB_PREFIX}sales_dataset_version`, SALES_DATASET_VERSION);
+      if (isPreviousFy) {
+        safeSet(`${DB_PREFIX}sales_invoices`, []);
+        return [];
+      }
+      const sortedVerified = sortSalesInvoicesByNumber(VERIFIED_SALES_INVOICES);
       safeSet(`${DB_PREFIX}sales_invoices`, sortedVerified);
       return sortedVerified;
     }
 
     const saved = localStorage.getItem(`${DB_PREFIX}sales_invoices`);
-    let list: SalesInvoice[] = saved ? JSON.parse(saved) : VERIFIED_SALES_INVOICES;
+    let list: SalesInvoice[] = saved ? JSON.parse(saved) : (isPreviousFy ? [] : VERIFIED_SALES_INVOICES);
 
     // Filter out domestic job work or external non-uploaded records (e.g. GWE-001)
     list = list.filter((inv) => inv.invoiceNo !== 'GWE-001');
@@ -1007,14 +1019,16 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         return clean;
       });
 
-      // Merge any verified invoices that were completely missing in list
-      const existingNos = new Set(list.map((inv) => inv.invoiceNo.trim().toUpperCase()));
-      const missingVerified = VERIFIED_SALES_INVOICES.filter((inv) => !existingNos.has(inv.invoiceNo.trim().toUpperCase()));
-      if (missingVerified.length > 0) {
-        list = [...list, ...missingVerified];
+      // Merge any verified invoices that were completely missing in list (FY 2026-27 only)
+      if (!isPreviousFy) {
+        const existingNos = new Set(list.map((inv) => inv.invoiceNo.trim().toUpperCase()));
+        const missingVerified = VERIFIED_SALES_INVOICES.filter((inv) => !existingNos.has(inv.invoiceNo.trim().toUpperCase()));
+        if (missingVerified.length > 0) {
+          list = [...list, ...missingVerified];
+        }
       }
     } else {
-      list = VERIFIED_SALES_INVOICES;
+      list = isPreviousFy ? [] : VERIFIED_SALES_INVOICES;
     }
     return sortSalesInvoicesByNumber(list);
   });
@@ -1026,7 +1040,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(() => {
     const saved = localStorage.getItem(`${DB_PREFIX}audit_logs`);
-    return saved ? JSON.parse(saved) : INITIAL_AUDIT_LOGS;
+    return saved ? JSON.parse(saved) : (isPreviousFy ? [] : INITIAL_AUDIT_LOGS);
   });
 
   const [offlineQueue, setOfflineQueue] = useState<Purchase[]>(() => {

@@ -13,11 +13,7 @@ import {
   User,
 } from '../types';
 import { resolveSpeciesHead } from '../utils/performanceHelpers';
-
-const EXPENSES_KEY = 'seafood_v2_performance_expenses';
-const SALES_KEY = 'seafood_v2_performance_sales';
-const AUDIT_KEY = 'seafood_v2_performance_audit';
-const SAVED_VIEWS_KEY = 'seafood_v2_performance_saved_views';
+import type { FinancialYearWindow } from './FinancialYearContext';
 
 function readLS<T>(key: string, fallback: T): T {
   try {
@@ -127,18 +123,27 @@ interface PerformanceContextValue {
 
 const PerformanceContext = createContext<PerformanceContextValue | null>(null);
 
-export const PerformanceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+export const PerformanceProvider: React.FC<{ children: React.ReactNode; financialYear?: FinancialYearWindow }> = ({
+  children,
+  financialYear = '2026-27'
+}) => {
+  const perfPrefix = financialYear === '2025-26' ? 'seafood_fy2526_' : 'seafood_v2_';
+  const expensesKey = `${perfPrefix}performance_expenses`;
+  const salesKey = `${perfPrefix}performance_sales`;
+  const auditKey = `${perfPrefix}performance_audit`;
+  const savedViewsKey = `${perfPrefix}performance_saved_views`;
+
   const [performanceExpenses, setPerformanceExpenses] = useState<PerformanceExpenseEntry[]>(() =>
-    readLS<PerformanceExpenseEntry[]>(EXPENSES_KEY, [])
+    readLS<PerformanceExpenseEntry[]>(expensesKey, [])
   );
   const [performanceSales, setPerformanceSales] = useState<PerformanceSalesEntry[]>(() =>
-    readLS<PerformanceSalesEntry[]>(SALES_KEY, [])
+    readLS<PerformanceSalesEntry[]>(salesKey, [])
   );
   const [performanceAuditLogs, setPerformanceAuditLogs] = useState<PerformanceAuditEntry[]>(() =>
-    readLS<PerformanceAuditEntry[]>(AUDIT_KEY, [])
+    readLS<PerformanceAuditEntry[]>(auditKey, [])
   );
   const [savedViews, setSavedViews] = useState<PerformanceSavedView[]>(() =>
-    readLS<PerformanceSavedView[]>(SAVED_VIEWS_KEY, [])
+    readLS<PerformanceSavedView[]>(savedViewsKey, [])
   );
   const [filters, setFilters] = useState<PerformanceFilters>(DEFAULT_PERFORMANCE_FILTERS);
   const [isSynced, setIsSynced] = useState(false);
@@ -149,20 +154,20 @@ export const PerformanceProvider: React.FC<{ children: React.ReactNode }> = ({ c
   salesRef.current = performanceSales;
 
   useEffect(() => {
-    writeLS(EXPENSES_KEY, performanceExpenses);
-  }, [performanceExpenses]);
+    writeLS(expensesKey, performanceExpenses);
+  }, [expensesKey, performanceExpenses]);
 
   useEffect(() => {
-    writeLS(SALES_KEY, performanceSales);
-  }, [performanceSales]);
+    writeLS(salesKey, performanceSales);
+  }, [salesKey, performanceSales]);
 
   useEffect(() => {
-    writeLS(AUDIT_KEY, performanceAuditLogs);
-  }, [performanceAuditLogs]);
+    writeLS(auditKey, performanceAuditLogs);
+  }, [auditKey, performanceAuditLogs]);
 
   useEffect(() => {
-    writeLS(SAVED_VIEWS_KEY, savedViews);
-  }, [savedViews]);
+    writeLS(savedViewsKey, savedViews);
+  }, [savedViewsKey, savedViews]);
 
   const appendAudit = useCallback(
     (
