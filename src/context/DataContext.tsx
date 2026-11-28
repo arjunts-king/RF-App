@@ -408,13 +408,15 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
   const SALES_DATASET_VERSION = 'v74_authentic_commercial_species_heads_v11';
   const PURCHASE_DATASET_VERSION = 'v29_purchase_species_isolated_v1';
 
-  // Helper to identify commercial export sales products (from VERIFIED_SPECIES)
-  const isSalesExportProduct = (sp: { id?: string; code?: string; name?: string }): boolean => {
+  // Helper to identify commercial export sales products (from VERIFIED_SPECIES or Export Finish imports)
+  const isSalesExportProduct = (sp: { id?: string; code?: string; name?: string; category?: string; speciesHeadId?: string }): boolean => {
     if (!sp) return false;
     const idLower = (sp.id || '').toLowerCase();
     const codeLower = (sp.code || '').toLowerCase();
     const nameLower = (sp.name || '').trim().toLowerCase();
     if (codeLower.startsWith('prd-')) return true;
+    if ((sp.category || '').toLowerCase() === 'export finish') return true;
+    if (sp.speciesHeadId) return true;
     if (nameLower.startsWith('frozen ')) return true;
     if (nameLower.includes('[whole fish') || nameLower.includes('master carton') || nameLower.includes('boat-landed') || nameLower.includes('b grade')) return true;
     return VERIFIED_SPECIES.some(

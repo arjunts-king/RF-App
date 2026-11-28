@@ -224,13 +224,16 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
     const descLower = (l.productDescription || '').toLowerCase();
     const spNorm = spNameLower.replace(/[^a-z0-9]/g, '');
     const descNorm = descLower.replace(/[^a-z0-9]/g, '');
+    const lineHs = (l.hsCode || sp?.hsCode || '').trim();
 
     return headIds.some((selectedHeadId) => {
       const headObj = speciesHeads.find((h) => h.id === selectedHeadId);
       const headNameLower = headObj ? headObj.name.toLowerCase() : '';
       const headNorm = headNameLower.replace(/[^a-z0-9]/g, '');
+      const hsRibbonfishMatch = selectedHeadId === 'sh-001' && !inferred && lineHs === '03038930';
       return (
         spHeadId === selectedHeadId ||
+        hsRibbonfishMatch ||
         (spHeadName && headNameLower && spHeadName === headNameLower) ||
         (headNameLower && (descLower.includes(headNameLower) || spNameLower.includes(headNameLower))) ||
         (headNorm.length >= 4 && (descNorm.includes(headNorm) || spNorm.includes(headNorm)))

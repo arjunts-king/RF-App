@@ -149,7 +149,18 @@ export const DEFAULT_PRODUCT_HEAD_MAP: Record<string, { speciesHeadId: string; s
 export function inferSpeciesHeadFromName(productName: string): { speciesHeadId: string; speciesHeadName: string } | null {
   const norm = (productName || '').trim().toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ');
   if (!norm) return null;
-  if (norm.includes('ribbon') || norm.includes('ribbion') || norm.includes('savala') || norm.includes('hairtail')) {
+  if (
+    norm.includes('ribbon') ||
+    norm.includes('ribbion') ||
+    norm.includes('savala') ||
+    norm.includes('hairtail') ||
+    norm.includes('trichiurus') ||
+    norm.includes('lepturacanthus') ||
+    norm.includes('cutlass') ||
+    norm.includes('beltfish') ||
+    norm.includes('belt fish') ||
+    norm.includes('scabbard')
+  ) {
     return { speciesHeadId: 'sh-001', speciesHeadName: 'Ribbonfish' };
   }
   if (norm.includes('mackerel') || norm.includes('kanagurta')) {
