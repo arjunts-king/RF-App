@@ -321,41 +321,84 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
     productOptions
   ]);
 
-  // KPI Calculations (when product or species-head filter is active, sum matching line-item weights & USD so multi-product invoices stay accurate)
+  // KPI Calculations (when product or species-head filter is active, sum matching line-item weights & USD; use full invoice totals when all lines match or no line filter is active)
+  const getInvoiceFilteredMetrics = (inv: SalesInvoice) => {
+    const lines = inv.lineItems || [];
+    const lineWeightSum = lines.reduce((ls, l) => ls + (Number(l.weightKg) || 0), 0);
+    const lineUsdSum = lines.reduce((ls, l) => ls + (Number(l.amountCurrency) || 0), 0);
+    const fullWeight = Number(inv.totalWeightKg) > 0 ? Number(inv.totalWeightKg) : lineWeightSum;
+    const fullUsd = Number(inv.totalAmountCurrency) > 0 ? Number(inv.totalAmountCurrency) : lineUsdSum;
+    const invBreakdown = getSettledInvoiceShortfallBreakdown(inv);
+
+    if (!hasLineLevelFilter || lines.length === 0) {
+      return {
+        weightKg: fullWeight,
+        usd: fullUsd,
+        fobUsd: inv.totalFobValueCurrency || 0,
+        fobInr: inv.totalFobValueINR || 0,
+        realizedInr: inv.totalRealizedINR || 0,
+        realizedUsd: inv.totalRealizedCurrency || 0,
+        outstandingUsd: invBreakdown.unrealizedBalanceUSD,
+        shortfallUsd: invBreakdown.totalShortfallUSD
+      };
+    }
+
+    const matchingLines = lines.filter(doesLineMatchActiveFilters);
+    if (matchingLines.length === lines.length) {
+      return {
+        weightKg: fullWeight,
+        usd: fullUsd,
+        fobUsd: inv.totalFobValueCurrency || 0,
+        fobInr: inv.totalFobValueINR || 0,
+        realizedInr: inv.totalRealizedINR || 0,
+        realizedUsd: inv.totalRealizedCurrency || 0,
+        outstandingUsd: invBreakdown.unrealizedBalanceUSD,
+        shortfallUsd: invBreakdown.totalShortfallUSD
+      };
+    }
+
+    const matchedWeight = matchingLines.reduce((ls, l) => ls + (Number(l.weightKg) || 0), 0);
+    const matchedUsd = matchingLines.reduce((ls, l) => ls + (Number(l.amountCurrency) || 0), 0);
+    const ratio = fullUsd > 0 ? Math.min(1, Math.max(0, matchedUsd / fullUsd)) : 0;
+
+    return {
+      weightKg: matchedWeight,
+      usd: matchedUsd,
+      fobUsd: (inv.totalFobValueCurrency || 0) * ratio,
+      fobInr: (inv.totalFobValueINR || 0) * ratio,
+      realizedInr: (inv.totalRealizedINR || 0) * ratio,
+      realizedUsd: (inv.totalRealizedCurrency || 0) * ratio,
+      outstandingUsd: invBreakdown.unrealizedBalanceUSD * ratio,
+      shortfallUsd: invBreakdown.totalShortfallUSD * ratio
+    };
+  };
+
   const totalInvoices = filteredInvoices.length;
-  const totalWeightKg = hasLineLevelFilter
-    ? filteredInvoices.reduce(
-        (s, inv) =>
-          s +
-          inv.lineItems
-            .filter(doesLineMatchActiveFilters)
-            .reduce((ls, l) => ls + (Number(l.weightKg) || 0), 0),
-        0
-      )
-    : filteredInvoices.reduce((s, inv) => s + inv.totalWeightKg, 0);
-  const totalUSD = hasLineLevelFilter
-    ? filteredInvoices.reduce(
-        (s, inv) =>
-          s +
-          inv.lineItems
-            .filter(doesLineMatchActiveFilters)
-            .reduce((ls, l) => ls + (Number(l.amountCurrency) || 0), 0),
-        0
-      )
-    : filteredInvoices.reduce((s, inv) => s + inv.totalAmountCurrency, 0);
-  const totalFOB = filteredInvoices.reduce((s, inv) => s + (inv.totalFobValueCurrency || 0), 0);
-  const totalFobINR = filteredInvoices.reduce((s, inv) => s + (inv.totalFobValueINR || 0), 0);
+  const aggregatedMetrics = filteredInvoices.reduce(
+    (acc, inv) => {
+      const m = getInvoiceFilteredMetrics(inv);
+      acc.weightKg += m.weightKg;
+      acc.usd += m.usd;
+      acc.fobUsd += m.fobUsd;
+      acc.fobInr += m.fobInr;
+      acc.realizedInr += m.realizedInr;
+      acc.realizedUsd += m.realizedUsd;
+      acc.outstandingUsd += m.outstandingUsd;
+      acc.shortfallUsd += m.shortfallUsd;
+      return acc;
+    },
+    { weightKg: 0, usd: 0, fobUsd: 0, fobInr: 0, realizedInr: 0, realizedUsd: 0, outstandingUsd: 0, shortfallUsd: 0 }
+  );
+
+  const totalWeightKg = aggregatedMetrics.weightKg;
+  const totalUSD = aggregatedMetrics.usd;
+  const totalFOB = aggregatedMetrics.fobUsd;
+  const totalFobINR = aggregatedMetrics.fobInr;
   const avgUSDPerKg = totalWeightKg > 0 ? totalUSD / totalWeightKg : 0;
-  const totalRealizedINR = filteredInvoices.reduce((s, inv) => s + inv.totalRealizedINR, 0);
-  const totalRealizedUSD = filteredInvoices.reduce((s, inv) => s + inv.totalRealizedCurrency, 0);
-  const totalOutstandingUSD = filteredInvoices.reduce(
-    (s, inv) => s + getSettledInvoiceShortfallBreakdown(inv).unrealizedBalanceUSD,
-    0
-  );
-  const totalShortfallUSD = filteredInvoices.reduce(
-    (s, inv) => s + getSettledInvoiceShortfallBreakdown(inv).totalShortfallUSD,
-    0
-  );
+  const totalRealizedINR = aggregatedMetrics.realizedInr;
+  const totalRealizedUSD = aggregatedMetrics.realizedUsd;
+  const totalOutstandingUSD = aggregatedMetrics.outstandingUsd;
+  const totalShortfallUSD = aggregatedMetrics.shortfallUsd;
   const uniqueCustomerCount = new Set(filteredInvoices.map((inv) => inv.consigneeId)).size;
 
   // Monthly Sales Value Trend Data (Last 6 Months)

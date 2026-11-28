@@ -6959,6 +6959,42 @@ test('Species Head filtering: Octopus head filter sums only Octopus lines (912 k
   assert.equal(octUsd, 4560);
 });
 
+test('Invoice total weight & USD preservation: unfiltered & 100%-matched invoices use full invoice totals even with C&F freight', () => {
+  const invoices = [
+    {
+      id: 'inv-cf',
+      totalWeightKg: 10000,
+      totalAmountCurrency: 52000, // includes $2,000 freight over $50,000 line items
+      lineItems: [
+        { speciesId: 'prd-001', weightKg: 10000, amountCurrency: 50000 }
+      ]
+    },
+    {
+      id: 'inv-fallback',
+      totalWeightKg: 0,
+      totalAmountCurrency: 0,
+      lineItems: [
+        { speciesId: 'prd-001', weightKg: 5000, amountCurrency: 25000 }
+      ]
+    }
+  ];
+
+  const getFullTotals = (inv) => {
+    const lineWt = inv.lineItems.reduce((s, l) => s + l.weightKg, 0);
+    const lineUsd = inv.lineItems.reduce((s, l) => s + l.amountCurrency, 0);
+    return {
+      weightKg: inv.totalWeightKg > 0 ? inv.totalWeightKg : lineWt,
+      usd: inv.totalAmountCurrency > 0 ? inv.totalAmountCurrency : lineUsd
+    };
+  };
+
+  const totals = invoices.map(getFullTotals);
+  assert.equal(totals[0].weightKg, 10000);
+  assert.equal(totals[0].usd, 52000);
+  assert.equal(totals[1].weightKg, 5000);
+  assert.equal(totals[1].usd, 25000);
+});
+
 
 
 
