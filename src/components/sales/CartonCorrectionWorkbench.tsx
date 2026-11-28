@@ -366,7 +366,8 @@ export const CartonCorrectionWorkbench: React.FC = () => {
                           type="number"
                           min="0"
                           step="1"
-                          value={effectiveTotal}
+                          placeholder="—"
+                          value={effectiveTotal > 0 ? effectiveTotal : ''}
                           onChange={(e) => handleInvoiceFallbackChange(inv.id, e.target.value)}
                           className={`w-28 text-right px-2.5 py-1.5 text-xs font-bold rounded-lg border outline-none transition ${
                             modified
@@ -455,7 +456,8 @@ export const CartonCorrectionWorkbench: React.FC = () => {
                           type="number"
                           min="0"
                           step="1"
-                          value={lineCartons}
+                          placeholder="—"
+                          value={lineCartons > 0 ? lineCartons : ''}
                           onChange={(e) => handleLineCartonChange(inv.id, line.id, e.target.value)}
                           className={`w-28 text-right px-2.5 py-1.5 text-xs font-bold rounded-lg border outline-none transition ${
                             lineEdited
