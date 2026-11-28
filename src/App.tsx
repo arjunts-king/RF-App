@@ -43,7 +43,6 @@ const CustomerManager = lazy(() => import('./components/sales/CustomerManager').
 const PortManager = lazy(() => import('./components/sales/PortManager').then(m => ({ default: m.PortManager })));
 const PortCorrectionWorkbench = lazy(() => import('./components/sales/PortCorrectionWorkbench').then(m => ({ default: m.PortCorrectionWorkbench })));
 const CartonCorrectionWorkbench = lazy(() => import('./components/sales/CartonCorrectionWorkbench').then(m => ({ default: m.CartonCorrectionWorkbench })));
-const FobCorrectionWorkbench = lazy(() => import('./components/sales/FobCorrectionWorkbench').then(m => ({ default: m.FobCorrectionWorkbench })));
 const SpeciesHeadManager = lazy(() => import('./components/sales/SpeciesHeadManager').then(m => ({ default: m.SpeciesHeadManager })));
 const CommercialSpeciesManager = lazy(() => import('./components/sales/CommercialSpeciesManager').then(m => ({ default: m.CommercialSpeciesManager })));
 const SalesSizeManager = lazy(() => import('./components/sales/SalesSizeManager').then(m => ({ default: m.SalesSizeManager })));
@@ -472,7 +471,6 @@ const MainLayout: React.FC = () => {
               {salesTab === 'ports' && <PortManager />}
               {salesTab === 'port-correction' && <PortCorrectionWorkbench />}
               {salesTab === 'carton-correction' && <CartonCorrectionWorkbench />}
-              {salesTab === 'fob-correction' && <FobCorrectionWorkbench />}
               {salesTab === 'species-heads' && (
                 <SpeciesHeadManager onNavigate={(tab) => handleSelectSalesTab(tab as SalesNavTab)} />
               )}

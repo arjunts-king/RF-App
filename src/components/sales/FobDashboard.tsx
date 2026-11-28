@@ -1,7 +1,10 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
+import * as XLSX from 'xlsx';
 import { useData } from '../../context/DataContext';
+import { useToast } from '../../context/ToastContext';
 import { SalesInvoice } from '../../types';
 import { formatINR, formatKg } from '../../utils/calculations';
+import { getFlexibleValue, parseNumeric } from '../../utils/excelFormatters';
 import { PageHeader } from '../common/PageHeader';
 import { MultiSelectFilter } from '../common/MultiSelectFilter';
 import { ExportInvoicePreviewModal } from './ExportInvoicePreviewModal';
@@ -25,7 +28,8 @@ import {
   Fish,
   Anchor,
   Sparkles,
-  X
+  X,
+  Upload
 } from 'lucide-react';
 
 export type CurrencyViewMode = 'dual' | 'usd' | 'inr';
@@ -37,7 +41,9 @@ const formatUSD = (val: number | undefined | null): string => {
 };
 
 export const FobDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = ({ onNavigate }) => {
-  const { salesInvoices, customers, ports, species, sizes, salesSizes, counts, businessSettings } = useData();
+  const { salesInvoices, customers, ports, species, sizes, salesSizes, counts, businessSettings, bulkUpdateSalesInvoiceFob } = useData();
+  const { showToast } = useToast();
+  const fobFileInputRef = useRef<HTMLInputElement>(null);
 
   // Currency View Mode: Dual (both side-by-side), USD only, INR only
   const [currencyMode, setCurrencyMode] = useState<CurrencyViewMode>('dual');
@@ -448,6 +454,111 @@ export const FobDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = ({
     });
   };
 
+  const handleDownloadFobTemplate = () => {
+    const rows = salesInvoices
+      .filter((inv) => !inv.isVoided)
+      .map((inv) => ({
+        'Invoice No': inv.invoiceNo,
+        'Invoice Date': inv.invoiceDate,
+        'Customer': customerMap.get(inv.consigneeId)?.name || inv.consigneeName || '',
+        'Invoice Value (USD)': Number(inv.totalAmountCurrency || 0),
+        'FOB (USD)': Number(inv.totalFobValueCurrency || 0),
+        'FOB (INR)': Number(inv.totalFobValueINR || 0)
+      }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Invoice_FOB');
+    XLSX.writeFile(wb, `Invoice_FOB_Template_${new Date().toISOString().split('T')[0]}.xlsx`);
+    showToast(`Downloaded FOB template with ${rows.length} invoice(s).`, 'success');
+  };
+
+  const handleImportFobFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try {
+        const data = evt.target?.result;
+        const wb = XLSX.read(data, { type: 'array' });
+        const sheetName = wb.SheetNames[0];
+        if (!sheetName) {
+          showToast('Uploaded file has no worksheets.', 'error');
+          return;
+        }
+        const rows = XLSX.utils.sheet_to_json<Record<string, any>>(wb.Sheets[sheetName], { defval: '' });
+        if (rows.length === 0) {
+          showToast('No data rows found in uploaded file.', 'error');
+          return;
+        }
+
+        const invByNo = new Map(
+          salesInvoices
+            .filter((i) => !i.isVoided)
+            .map((i) => [i.invoiceNo.trim().toUpperCase(), i])
+        );
+
+        const updates: Array<{ invoiceId: string; totalFobValueCurrency: number; totalFobValueINR?: number }> = [];
+        let unmatchedCount = 0;
+
+        rows.forEach((row) => {
+          const rawNo = String(
+            getFlexibleValue(row, ['invoiceno', 'invoicenumber', 'invno', 'invoice', 'billno', 'documentno']) || ''
+          ).trim();
+          if (!rawNo) return;
+
+          const matched = invByNo.get(rawNo.toUpperCase());
+          if (!matched) {
+            unmatchedCount++;
+            return;
+          }
+
+          const rawFobUsd = getFlexibleValue(row, [
+            'fobusd',
+            'fobvalueusd',
+            'totalfobvaluecurrency',
+            'totalfobusd',
+            'fobvalue',
+            'totalfob',
+            'fob',
+            'fobamount'
+          ]);
+          const rawFobInr = getFlexibleValue(row, ['fobinr', 'fobvalueinr', 'totalfobinr', 'fobrs']);
+
+          const fobUsd = parseNumeric(rawFobUsd, NaN);
+          if (isNaN(fobUsd)) return;
+
+          const hasInr = rawFobInr !== undefined && rawFobInr !== null && String(rawFobInr).trim() !== '';
+          const fobInr = hasInr ? parseNumeric(rawFobInr, 0) : undefined;
+
+          updates.push({
+            invoiceId: matched.id,
+            totalFobValueCurrency: Math.max(0, fobUsd),
+            ...(fobInr !== undefined ? { totalFobValueINR: Math.max(0, fobInr) } : {})
+          });
+        });
+
+        if (updates.length === 0) {
+          showToast('No matching invoices with valid FOB values found in the file.', 'error');
+          return;
+        }
+
+        const { updatedCount } = bulkUpdateSalesInvoiceFob(updates);
+        showToast(
+          `Imported FOB values for ${updatedCount} invoice(s)${
+            unmatchedCount > 0 ? ` (${unmatchedCount} invoice # not found)` : ''
+          }.`,
+          'success'
+        );
+      } catch (err: any) {
+        showToast(`FOB import failed: ${err?.message || 'Invalid file format'}`, 'error');
+      } finally {
+        e.target.value = '';
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  };
+
   const clearAllFilters = () => {
     setDatePreset('all');
     setStartDate('');
@@ -501,6 +612,16 @@ export const FobDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = ({
               ]
             : []),
           {
+            label: 'Import FOB',
+            onClick: () => fobFileInputRef.current?.click(),
+            icon: Upload
+          },
+          {
+            label: 'FOB Template',
+            onClick: handleDownloadFobTemplate,
+            icon: Download
+          },
+          {
             label: 'Export Excel',
             onClick: handleExportExcel,
             icon: FileSpreadsheet
@@ -520,6 +641,14 @@ export const FobDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = ({
               ]
             : [])
         ]}
+      />
+
+      <input
+        ref={fobFileInputRef}
+        type="file"
+        accept=".xlsx,.xls,.csv"
+        onChange={handleImportFobFile}
+        className="hidden"
       />
 
       {/* Executive FOB Valuation & Performance Hero Box */}

@@ -23,7 +23,6 @@ export type SalesNavTab =
   | 'invoices'
   | 'port-correction'
   | 'carton-correction'
-  | 'fob-correction'
   | 'realizations'
   | 'customers'
   | 'ports'
@@ -98,14 +97,6 @@ export const SalesSidebar: React.FC<SalesSidebarProps> = ({ activeTab, onTabChan
           icon: Fish,
           badge: '2025-26',
           desc: 'Correct invoice-wise & line-item cartons in bulk',
-          show: permissions.canCreateEditSales
-        },
-        {
-          id: 'fob-correction',
-          label: 'Invoice FOB Corrector',
-          icon: BadgeDollarSign,
-          badge: '2025-26',
-          desc: 'Correct FOB USD & INR values across invoices',
           show: permissions.canCreateEditSales
         }
       ]
