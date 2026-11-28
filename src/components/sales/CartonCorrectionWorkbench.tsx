@@ -9,8 +9,6 @@ import {
   Search,
   RotateCcw,
   Save,
-  ChevronDown,
-  ChevronRight,
   Calendar,
   CheckCircle2,
   AlertTriangle
@@ -18,20 +16,20 @@ import {
 
 interface DraftCartonState {
   totalCartons: number;
-  lineCartons?: Record<string, number>;
+  lineCartons: Record<string, number>;
 }
 
 export const CartonCorrectionWorkbench: React.FC = () => {
-  const { salesInvoices, customers, bulkUpdateSalesInvoiceCartons } = useData();
+  const { salesInvoices, customers, species, bulkUpdateSalesInvoiceCartons } = useData();
   const { activeFinancialYear, setActiveFinancialYear } = useFinancialYear();
   const { showToast } = useToast();
 
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'modified' | 'missing'>('all');
   const [drafts, setDrafts] = useState<Record<string, DraftCartonState>>({});
-  const [expandedInvoiceIds, setExpandedInvoiceIds] = useState<Record<string, boolean>>({});
 
   const customerMap = useMemo(() => new Map(customers.map((c) => [c.id, c])), [customers]);
+  const speciesMap = useMemo(() => new Map(species.map((s) => [s.id, s])), [species]);
 
   const activeInvoices = useMemo(
     () =>
@@ -56,25 +54,29 @@ export const CartonCorrectionWorkbench: React.FC = () => {
     return Number(fallback) || 0;
   };
 
+  const isLineModified = (invId: string, lineId: string, originalCartons: number): boolean => {
+    const draft = drafts[invId];
+    if (!draft) return false;
+    return draft.lineCartons[lineId] !== undefined && draft.lineCartons[lineId] !== (Number(originalCartons) || 0);
+  };
+
   const isRowModified = (invId: string): boolean => {
     const inv = activeInvoices.find((i) => i.id === invId);
     const draft = drafts[invId];
     if (!inv || !draft) return false;
     if (draft.totalCartons !== (Number(inv.totalCartons) || 0)) return true;
-    if (draft.lineCartons) {
-      return (inv.lineItems || []).some(
-        (l) => draft.lineCartons![l.id] !== undefined && draft.lineCartons![l.id] !== (Number(l.cartonsCount) || 0)
-      );
-    }
-    return false;
+    return (inv.lineItems || []).some(
+      (l) => draft.lineCartons[l.id] !== undefined && draft.lineCartons[l.id] !== (Number(l.cartonsCount) || 0)
+    );
   };
 
-  const handleInvoiceTotalChange = (invId: string, rawVal: string) => {
+  const handleInvoiceFallbackChange = (invId: string, rawVal: string) => {
     const parsed = Math.max(0, Math.round(Number(rawVal) || 0));
     setDrafts((prev) => ({
       ...prev,
       [invId]: {
-        totalCartons: parsed
+        totalCartons: parsed,
+        lineCartons: {}
       }
     }));
   };
@@ -89,7 +91,7 @@ export const CartonCorrectionWorkbench: React.FC = () => {
       (inv.lineItems || []).forEach((l) => {
         existingLineMap[l.id] =
           prev[invId]?.lineCartons?.[l.id] !== undefined
-            ? prev[invId].lineCartons![l.id]
+            ? prev[invId].lineCartons[l.id]
             : Number(l.cartonsCount) || 0;
       });
       existingLineMap[lineId] = parsed;
@@ -117,17 +119,18 @@ export const CartonCorrectionWorkbench: React.FC = () => {
     showToast('Discarded unsaved carton edits.', 'info');
   };
 
-  const toggleExpand = (invId: string) => {
-    setExpandedInvoiceIds((prev) => ({ ...prev, [invId]: !prev[invId] }));
-  };
-
   const modifiedInvoices = useMemo(
     () => activeInvoices.filter((inv) => isRowModified(inv.id)),
     [activeInvoices, drafts]
   );
 
   const missingCartonsCount = useMemo(
-    () => activeInvoices.filter((inv) => getEffectiveTotalCartons(inv.id) <= 0).length,
+    () =>
+      activeInvoices.filter((inv) => {
+        const lines = inv.lineItems || [];
+        if (lines.length === 0) return getEffectiveTotalCartons(inv.id) <= 0;
+        return lines.some((l) => getEffectiveLineCartons(inv.id, l.id, l.cartonsCount) <= 0);
+      }).length,
     [activeInvoices, drafts]
   );
 
@@ -139,20 +142,35 @@ export const CartonCorrectionWorkbench: React.FC = () => {
   const filteredInvoices = useMemo(() => {
     return activeInvoices.filter((inv) => {
       if (statusFilter === 'modified' && !isRowModified(inv.id)) return false;
-      if (statusFilter === 'missing' && getEffectiveTotalCartons(inv.id) > 0) return false;
+      if (statusFilter === 'missing') {
+        const lines = inv.lineItems || [];
+        const hasZero =
+          lines.length === 0
+            ? getEffectiveTotalCartons(inv.id) <= 0
+            : lines.some((l) => getEffectiveLineCartons(inv.id, l.id, l.cartonsCount) <= 0);
+        if (!hasZero) return false;
+      }
       if (searchTerm.trim()) {
         const q = searchTerm.toLowerCase();
         const cust = customerMap.get(inv.consigneeId);
+        const matchProduct = (inv.lineItems || []).some((l) => {
+          const sp = speciesMap.get(l.speciesId);
+          return (
+            (l.productDescription || '').toLowerCase().includes(q) ||
+            (sp?.name || '').toLowerCase().includes(q)
+          );
+        });
         return (
           inv.invoiceNo.toLowerCase().includes(q) ||
           inv.invoiceDate.toLowerCase().includes(q) ||
           (cust?.name || inv.consigneeName || '').toLowerCase().includes(q) ||
-          (cust?.country || inv.countryOfDestination || '').toLowerCase().includes(q)
+          (cust?.country || inv.countryOfDestination || '').toLowerCase().includes(q) ||
+          matchProduct
         );
       }
       return true;
     });
-  }, [activeInvoices, statusFilter, searchTerm, drafts, customerMap]);
+  }, [activeInvoices, statusFilter, searchTerm, drafts, customerMap, speciesMap]);
 
   const handleCompleteAndSave = () => {
     if (modifiedInvoices.length === 0) {
@@ -172,7 +190,7 @@ export const CartonCorrectionWorkbench: React.FC = () => {
     const { updatedCount } = bulkUpdateSalesInvoiceCartons(payload);
     setDrafts({});
     showToast(
-      `Updated cartons on ${updatedCount} invoice(s) for FY ${activeFinancialYear}.`,
+      `Updated product-wise cartons on ${updatedCount} invoice(s) for FY ${activeFinancialYear}.`,
       'success'
     );
   };
@@ -180,8 +198,8 @@ export const CartonCorrectionWorkbench: React.FC = () => {
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-20 animate-fade-in">
       <PageHeader
-        title={`Invoice Carton Correction (FY ${activeFinancialYear})`}
-        subtitle="Enter or correct carton counts invoice-wise (and optionally per line item), then save all changes together."
+        title={`Invoice Product-Wise Carton Correction (FY ${activeFinancialYear})`}
+        subtitle="Enter or correct cartons for each product inside each invoice. Invoice totals update automatically and save together."
         breadcrumbs={['Sales', `FY ${activeFinancialYear}`, 'Invoice Carton Correction']}
         primaryAction={{
           label: `Complete & Save (${modifiedInvoices.length})`,
@@ -249,12 +267,12 @@ export const CartonCorrectionWorkbench: React.FC = () => {
         <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-xs">
           <span className="text-[11px] font-bold text-ink-500 uppercase">Total Cartons (Draft)</span>
           <div className="text-2xl font-black text-emerald-700 mt-1">{totalDraftCartons.toLocaleString()}</div>
-          <span className="text-[11px] text-ink-500">Across all active invoices</span>
+          <span className="text-[11px] text-ink-500">Sum of all product lines</span>
         </div>
         <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-xs">
-          <span className="text-[11px] font-bold text-ink-500 uppercase">Zero / Missing Cartons</span>
+          <span className="text-[11px] font-bold text-ink-500 uppercase">Invoices w/ Zero Product Cartons</span>
           <div className="text-2xl font-black text-amber-700 mt-1">{missingCartonsCount}</div>
-          <span className="text-[11px] text-ink-500">Invoices with 0 cartons</span>
+          <span className="text-[11px] text-ink-500">Needs carton entry</span>
         </div>
         <div className="bg-white p-4 rounded-2xl border border-rose-100 shadow-xs">
           <span className="text-[11px] font-bold text-rose-700 uppercase">Pending Unsaved Edits</span>
@@ -269,7 +287,7 @@ export const CartonCorrectionWorkbench: React.FC = () => {
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
           <input
             type="text"
-            placeholder="Search invoice #, date, consignee, or country..."
+            placeholder="Search invoice #, product, date, consignee, or country..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="w-full pl-9 pr-3 py-2 text-xs bg-gray-50 border border-gray-200 rounded-xl focus:bg-white focus:border-rose-400 outline-none transition"
@@ -296,56 +314,34 @@ export const CartonCorrectionWorkbench: React.FC = () => {
         </div>
       </div>
 
-      {/* Editable Carton Table */}
+      {/* Product-Wise Editable Carton Table Grouped by Invoice */}
       <div className="bg-white rounded-2xl border border-gray-100 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="bg-gray-50 text-[11px] font-bold text-ink-500 uppercase border-b border-gray-200">
-                <th className="py-3 px-3 w-8"></th>
-                <th className="py-3 px-3">Invoice</th>
-                <th className="py-3 px-3">Consignee &amp; Country</th>
-                <th className="py-3 px-3 text-right">Net Weight</th>
+                <th className="py-3 px-3">Invoice &amp; Customer</th>
+                <th className="py-3 px-3">Product Description</th>
+                <th className="py-3 px-3 text-right">Net Weight (Kg)</th>
                 <th className="py-3 px-3 text-right">Saved Cartons</th>
-                <th className="py-3 px-3 text-right w-44">Corrected Cartons</th>
-                <th className="py-3 px-3 text-right">Actions</th>
+                <th className="py-3 px-3 text-right w-40">Corrected Cartons</th>
+                <th className="py-3 px-3 text-right">Invoice Total Cartons</th>
+                <th className="py-3 px-3 text-right">Revert</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
               {filteredInvoices.map((inv) => {
                 const modified = isRowModified(inv.id);
                 const effectiveTotal = getEffectiveTotalCartons(inv.id);
-                const isExpanded = Boolean(expandedInvoiceIds[inv.id]);
                 const cust = customerMap.get(inv.consigneeId);
                 const custName = cust?.name || inv.consigneeName || inv.buyerName || 'Customer';
                 const custCountry = cust?.country || inv.countryOfDestination || '';
                 const lines = inv.lineItems || [];
 
-                return (
-                  <React.Fragment key={inv.id}>
-                    <tr
-                      className={
-                        modified
-                          ? 'bg-amber-50/50 hover:bg-amber-50'
-                          : effectiveTotal <= 0
-                          ? 'bg-rose-50/25 hover:bg-rose-50/40'
-                          : 'hover:bg-gray-50/60'
-                      }
-                    >
+                if (lines.length === 0) {
+                  return (
+                    <tr key={inv.id} className={modified ? 'bg-amber-50/50' : 'hover:bg-gray-50/60'}>
                       <td className="py-2.5 px-3">
-                        {lines.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => toggleExpand(inv.id)}
-                            title={isExpanded ? 'Hide line items' : 'Edit line-item cartons'}
-                            className="p-1 rounded hover:bg-gray-200/70 text-ink-600"
-                          >
-                            {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                          </button>
-                        )}
-                      </td>
-
-                      <td className="py-2.5 px-3 whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
                           <span className="font-bold text-ink-900">{inv.invoiceNo}</span>
                           {modified && (
@@ -354,47 +350,40 @@ export const CartonCorrectionWorkbench: React.FC = () => {
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] text-ink-500">
-                          {inv.invoiceDate} · {lines.length} line{lines.length === 1 ? '' : 's'}
+                        <div className="text-[11px] text-ink-500 truncate max-w-[200px]">
+                          {inv.invoiceDate} · {custName} ({custCountry || '—'})
                         </div>
                       </td>
-
-                      <td className="py-2.5 px-3 max-w-[220px]">
-                        <div className="font-semibold text-ink-800 truncate" title={custName}>
-                          {custName}
-                        </div>
-                        <div className="text-[11px] font-bold text-rose-700">{custCountry || '—'}</div>
+                      <td className="py-2.5 px-3 text-ink-600 italic">
+                        {inv.commodityDescription || 'Invoice Level (No product lines)'}
                       </td>
-
-                      <td className="py-2.5 px-3 text-right font-semibold text-ink-800 whitespace-nowrap">
-                        {formatKg(inv.totalWeightKg)}
-                      </td>
-
+                      <td className="py-2.5 px-3 text-right font-semibold">{formatKg(inv.totalWeightKg)}</td>
                       <td className="py-2.5 px-3 text-right font-mono text-ink-600">
                         {(Number(inv.totalCartons) || 0).toLocaleString()}
                       </td>
-
                       <td className="py-2.5 px-3 text-right">
                         <input
                           type="number"
                           min="0"
                           step="1"
                           value={effectiveTotal}
-                          onChange={(e) => handleInvoiceTotalChange(inv.id, e.target.value)}
-                          className={`w-32 text-right px-2.5 py-1.5 text-xs font-bold rounded-lg border outline-none transition ${
+                          onChange={(e) => handleInvoiceFallbackChange(inv.id, e.target.value)}
+                          className={`w-28 text-right px-2.5 py-1.5 text-xs font-bold rounded-lg border outline-none transition ${
                             modified
                               ? 'bg-white border-amber-400 text-amber-950 focus:border-rose-500'
                               : 'bg-gray-50 border-gray-200 text-ink-900 focus:bg-white focus:border-rose-400'
                           }`}
                         />
                       </td>
-
-                      <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                      <td className="py-2.5 px-3 text-right font-extrabold text-ink-900">
+                        {effectiveTotal.toLocaleString()}
+                      </td>
+                      <td className="py-2.5 px-3 text-right">
                         {modified && (
                           <button
                             type="button"
                             onClick={() => handleResetRow(inv.id)}
-                            title="Revert row changes"
+                            title="Revert invoice changes"
                             className="p-1.5 rounded-lg text-amber-700 hover:bg-amber-100 transition"
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
@@ -402,41 +391,116 @@ export const CartonCorrectionWorkbench: React.FC = () => {
                         )}
                       </td>
                     </tr>
+                  );
+                }
 
-                    {isExpanded && lines.length > 0 && (
-                      <tr className="bg-slate-50/80">
-                        <td colSpan={7} className="px-6 py-3">
-                          <div className="text-[11px] font-bold text-ink-500 uppercase mb-2">
-                            Line-Item Carton Breakdown ({inv.invoiceNo})
+                return lines.map((line, idx) => {
+                  const sp = speciesMap.get(line.speciesId);
+                  const lineCartons = getEffectiveLineCartons(inv.id, line.id, line.cartonsCount);
+                  const lineEdited = isLineModified(inv.id, line.id, line.cartonsCount);
+                  const isFirst = idx === 0;
+                  const isLast = idx === lines.length - 1;
+
+                  return (
+                    <tr
+                      key={`${inv.id}-${line.id || idx}`}
+                      className={`${
+                        lineEdited
+                          ? 'bg-amber-50/50'
+                          : lineCartons <= 0
+                          ? 'bg-rose-50/20'
+                          : 'hover:bg-gray-50/60'
+                      } ${isLast ? 'border-b-2 border-gray-200' : ''}`}
+                    >
+                      {isFirst && (
+                        <td
+                          rowSpan={lines.length}
+                          className="py-2.5 px-3 align-top bg-slate-50/40 border-r border-gray-100"
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-bold text-ink-900">{inv.invoiceNo}</span>
+                            {modified && (
+                              <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-amber-200 text-amber-900">
+                                Edited
+                              </span>
+                            )}
                           </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                            {lines.map((line) => (
-                              <div
-                                key={line.id}
-                                className="flex items-center justify-between gap-2 bg-white px-3 py-2 rounded-xl border border-gray-200"
-                              >
-                                <div className="min-w-0">
-                                  <div className="font-semibold text-ink-800 truncate" title={line.productDescription}>
-                                    {line.productDescription || 'Export Product'}
-                                  </div>
-                                  <div className="text-[10px] text-ink-500">{formatKg(line.weightKg)}</div>
-                                </div>
-                                <input
-                                  type="number"
-                                  min="0"
-                                  step="1"
-                                  value={getEffectiveLineCartons(inv.id, line.id, line.cartonsCount)}
-                                  onChange={(e) => handleLineCartonChange(inv.id, line.id, e.target.value)}
-                                  className="w-20 text-right px-2 py-1 text-xs font-bold bg-gray-50 border border-gray-200 rounded-lg focus:bg-white focus:border-rose-400 outline-none"
-                                />
-                              </div>
-                            ))}
+                          <div className="text-[11px] text-ink-500 mt-0.5">{inv.invoiceDate}</div>
+                          <div className="text-[11px] font-semibold text-ink-700 mt-1 max-w-[190px] truncate" title={custName}>
+                            {custName}
+                          </div>
+                          <div className="text-[10px] font-bold text-rose-700">{custCountry || '—'}</div>
+                        </td>
+                      )}
+
+                      <td className="py-2 px-3">
+                        <div className="font-semibold text-ink-900">
+                          {line.productDescription || sp?.name || 'Export Product'}
+                        </div>
+                        {sp?.name && line.productDescription && sp.name.toLowerCase() !== line.productDescription.toLowerCase() && (
+                          <div className="text-[10px] text-ink-500">{sp.name}</div>
+                        )}
+                      </td>
+
+                      <td className="py-2 px-3 text-right font-medium text-ink-700 whitespace-nowrap">
+                        {formatKg(line.weightKg)}
+                      </td>
+
+                      <td className="py-2 px-3 text-right font-mono text-ink-600">
+                        {(Number(line.cartonsCount) || 0).toLocaleString()}
+                      </td>
+
+                      <td className="py-2 px-3 text-right">
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          value={lineCartons}
+                          onChange={(e) => handleLineCartonChange(inv.id, line.id, e.target.value)}
+                          className={`w-28 text-right px-2.5 py-1.5 text-xs font-bold rounded-lg border outline-none transition ${
+                            lineEdited
+                              ? 'bg-white border-amber-400 text-amber-950 focus:border-rose-500'
+                              : lineCartons <= 0
+                              ? 'bg-rose-50/40 border-rose-200 text-rose-900 focus:bg-white focus:border-rose-400'
+                              : 'bg-gray-50 border-gray-200 text-ink-900 focus:bg-white focus:border-rose-400'
+                          }`}
+                        />
+                      </td>
+
+                      {isFirst && (
+                        <td
+                          rowSpan={lines.length}
+                          className="py-2.5 px-3 text-right align-top bg-slate-50/40 border-l border-gray-100 whitespace-nowrap"
+                        >
+                          <div className="font-extrabold text-sm text-ink-900">
+                            {effectiveTotal.toLocaleString()}
+                          </div>
+                          <div className="text-[10px] text-ink-500">
+                            {formatKg(inv.totalWeightKg)}
                           </div>
                         </td>
-                      </tr>
-                    )}
-                  </React.Fragment>
-                );
+                      )}
+
+                      {isFirst && (
+                        <td
+                          rowSpan={lines.length}
+                          className="py-2.5 px-3 text-right align-top bg-slate-50/40 whitespace-nowrap"
+                        >
+                          {modified && (
+                            <button
+                              type="button"
+                              onClick={() => handleResetRow(inv.id)}
+                              title="Revert invoice changes"
+                              className="p-1.5 rounded-lg text-amber-700 hover:bg-amber-100 transition"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                });
               })}
 
               {filteredInvoices.length === 0 && (
