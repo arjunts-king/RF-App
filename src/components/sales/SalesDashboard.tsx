@@ -111,9 +111,10 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
       });
     });
 
-    // 2. Any additional distinct product items/descriptions from sales invoices
+    // 2. Any additional distinct unlinked product items/descriptions from sales invoices
     salesInvoices.forEach((inv) => {
       inv.lineItems.forEach((l) => {
+        if (l.speciesId && speciesMap.has(l.speciesId)) return;
         const desc = (l.productDescription || '').trim();
         if (desc && !seen.has(desc.toLowerCase())) {
           seen.add(desc.toLowerCase());
@@ -128,7 +129,7 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
     });
 
     return options.sort((a, b) => a.label.localeCompare(b.label));
-  }, [species, salesInvoices]);
+  }, [species, speciesMap, salesInvoices]);
 
   const polOptions = useMemo(
     () => ports.map((p) => ({ id: p.id, label: `${p.code} - ${p.name}`, subLabel: p.country })),
@@ -180,6 +181,30 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
     []
   );
 
+  // Strict line-level product matcher (prevents cross-matching products that share HS codes or substrings like "Frozen Squid")
+  const doesLineMatchProduct = (l: SalesInvoice['lineItems'][number], productIds: string[]): boolean => {
+    if (productIds.length === 0) return true;
+    const sp = speciesMap.get(l.speciesId);
+    const lineDesc = (l.productDescription || '').trim().toLowerCase();
+    const spName = (sp?.name || '').trim().toLowerCase();
+    const lineBase = lineDesc.replace(/\s+(?:u\/\d+|\d+\/\d+|\d+\/\s*up)$/i, '').trim();
+
+    return productIds.some((pId) => {
+      const opt = productOptions.find((o) => o.id === pId);
+      const targetLabel = (opt?.label || pId).trim().toLowerCase();
+
+      if (l.speciesId === pId) return true;
+      if (sp?.id === pId) return true;
+      if (sp?.code && sp.code.toLowerCase() === pId.toLowerCase()) return true;
+      if (lineDesc && lineDesc === targetLabel) return true;
+      if (spName && spName === targetLabel) return true;
+
+      // Only fall back to base-name matching if the line is NOT already linked to a different Species master
+      if (!sp && lineBase && lineBase === targetLabel) return true;
+      return false;
+    });
+  };
+
   // Combinable Multi-Filtering
   const filteredInvoices = useMemo(() => {
     return salesInvoices.filter((inv) => {
@@ -209,65 +234,23 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
       if (selectedStatuses.length > 0 && !selectedStatuses.includes(inv.realizationStatus)) return false;
 
       if (selectedProductIds.length > 0) {
-        const hasProduct = selectedProductIds.some((pId) => {
-          const opt = productOptions.find((o) => o.id === pId);
-          const targetLabel = (opt?.label || pId).trim().toLowerCase();
-          const targetCode = (opt?.badge || '').replace(/^HS\s*/i, '').trim().toLowerCase();
-          const normTarget = targetLabel.replace(/[^a-z0-9]/g, '');
+        const lineMatch = inv.lineItems && inv.lineItems.length > 0
+          ? inv.lineItems.some((l) => doesLineMatchProduct(l, selectedProductIds))
+          : false;
 
-          // Check invoice line items
-          if (inv.lineItems && inv.lineItems.length > 0) {
-            const lineMatch = inv.lineItems.some((l) => {
-              if (l.speciesId === pId) return true;
-              const sp = speciesMap.get(l.speciesId);
-              if (sp?.id === pId) return true;
-              if (sp?.code && sp.code.toLowerCase() === pId.toLowerCase()) return true;
-
-              const lineDesc = (l.productDescription || '').trim().toLowerCase();
-              const spName = (sp?.name || '').trim().toLowerCase();
-              const spRaw = (sp?.rawSpeciesName || '').trim().toLowerCase();
-              const spHead = (sp?.speciesHeadName || '').trim().toLowerCase();
-
-              if (lineDesc === targetLabel || spName === targetLabel) return true;
-              if (lineDesc && targetLabel && (lineDesc.includes(targetLabel) || (lineDesc.length >= 8 && targetLabel.includes(lineDesc)))) return true;
-              if (spName && targetLabel && (spName.includes(targetLabel) || (spName.length >= 8 && targetLabel.includes(spName)))) return true;
-              if (spRaw && targetLabel && (spRaw.includes(targetLabel) || (spRaw.length >= 6 && targetLabel.includes(spRaw)))) return true;
-              if (spHead && targetLabel && (spHead.includes(targetLabel) || (spHead.length >= 6 && targetLabel.includes(spHead)))) return true;
-
-              if (normTarget.length >= 4) {
-                const normDesc = lineDesc.replace(/[^a-z0-9]/g, '');
-                const normSp = spName.replace(/[^a-z0-9]/g, '');
-                if (normDesc.length >= 4 && (normDesc.includes(normTarget) || (normDesc.length >= 8 && normTarget.includes(normDesc)))) return true;
-                if (normSp.length >= 4 && (normSp.includes(normTarget) || (normSp.length >= 8 && normTarget.includes(normSp)))) return true;
-              }
-
-              if (targetCode && targetCode.length >= 4) {
-                const lineHs = (l.hsCode || sp?.hsCode || '').toLowerCase();
-                if (lineHs.includes(targetCode)) return true;
-              }
-
-              return false;
-            });
-            if (lineMatch) return true;
-          }
-
-          // Fallback to invoice-level commodity and HSN
+        if (!lineMatch) {
+          // Fallback to invoice-level commodity only when invoice has no lineItems
           const commDesc = (inv.commodityDescription || '').trim().toLowerCase();
-          if (commDesc) {
-            if (commDesc === targetLabel || commDesc.includes(targetLabel) || (commDesc.length >= 8 && targetLabel.includes(commDesc))) return true;
-            if (normTarget.length >= 4) {
-              const normComm = commDesc.replace(/[^a-z0-9]/g, '');
-              if (normComm.length >= 4 && (normComm.includes(normTarget) || (normComm.length >= 8 && normTarget.includes(normComm)))) return true;
-            }
-          }
-          if (targetCode && targetCode.length >= 4 && (inv.hsnCode || '').toLowerCase().includes(targetCode)) {
-            return true;
-          }
-
-          return false;
-        });
-
-        if (!hasProduct) return false;
+          const hasCommodityMatch =
+            (!inv.lineItems || inv.lineItems.length === 0) &&
+            Boolean(commDesc) &&
+            selectedProductIds.some((pId) => {
+              const opt = productOptions.find((o) => o.id === pId);
+              const targetLabel = (opt?.label || pId).trim().toLowerCase();
+              return commDesc === targetLabel;
+            });
+          if (!hasCommodityMatch) return false;
+        }
       }
 
       if (selectedSpeciesHeadIds.length > 0) {
@@ -320,10 +303,30 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
     productOptions
   ]);
 
-  // KPI Calculations
+  // KPI Calculations (when product filter is active, sum matching line-item weights & USD so multi-product invoices stay accurate)
   const totalInvoices = filteredInvoices.length;
-  const totalWeightKg = filteredInvoices.reduce((s, inv) => s + inv.totalWeightKg, 0);
-  const totalUSD = filteredInvoices.reduce((s, inv) => s + inv.totalAmountCurrency, 0);
+  const totalWeightKg =
+    selectedProductIds.length > 0
+      ? filteredInvoices.reduce(
+          (s, inv) =>
+            s +
+            inv.lineItems
+              .filter((l) => doesLineMatchProduct(l, selectedProductIds))
+              .reduce((ls, l) => ls + (Number(l.weightKg) || 0), 0),
+          0
+        )
+      : filteredInvoices.reduce((s, inv) => s + inv.totalWeightKg, 0);
+  const totalUSD =
+    selectedProductIds.length > 0
+      ? filteredInvoices.reduce(
+          (s, inv) =>
+            s +
+            inv.lineItems
+              .filter((l) => doesLineMatchProduct(l, selectedProductIds))
+              .reduce((ls, l) => ls + (Number(l.amountCurrency) || 0), 0),
+          0
+        )
+      : filteredInvoices.reduce((s, inv) => s + inv.totalAmountCurrency, 0);
   const totalFOB = filteredInvoices.reduce((s, inv) => s + (inv.totalFobValueCurrency || 0), 0);
   const totalFobINR = filteredInvoices.reduce((s, inv) => s + (inv.totalFobValueINR || 0), 0);
   const avgUSDPerKg = totalWeightKg > 0 ? totalUSD / totalWeightKg : 0;
@@ -397,6 +400,7 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
 
     filteredInvoices.forEach((inv) => {
       inv.lineItems.forEach((l) => {
+        if (selectedProductIds.length > 0 && !doesLineMatchProduct(l, selectedProductIds)) return;
         const sp = speciesMap.get(l.speciesId);
         const name = (sp?.name || l.productDescription || 'Export Seafood').trim();
         const headName = sp?.speciesHeadName || (sp?.speciesHeadId ? speciesHeads.find((h) => h.id === sp.speciesHeadId)?.name : undefined);
@@ -436,7 +440,7 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
     });
 
     return map;
-  }, [filteredInvoices, speciesMap, speciesHeads]);
+  }, [filteredInvoices, speciesMap, speciesHeads, selectedProductIds, productOptions]);
 
   const fullProductShareMatrix = useMemo(() => {
     return Array.from(productShareMap.values()).map((item) => {

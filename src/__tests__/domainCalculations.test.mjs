@@ -6868,6 +6868,47 @@ test('Country resolution consistency: Thailand discharge port/consignee override
   assert.equal(country, 'Thailand');
 });
 
+test('Squid product filtering isolation: selecting one squid product does not cross-match other squid products sharing HS 03074320', () => {
+  const squidSpecies = [
+    { id: 'prd-015', code: 'PRD-015', name: 'FROZEN LOLIGO SQUID', hsCode: '03074320' },
+    { id: 'prd-027', code: 'PRD-027', name: 'FROZEN SQUID WHOLE', hsCode: '03074320' },
+    { id: 'prd-030', code: 'PRD-030', name: 'Frozen Squid', hsCode: '03074320' }
+  ];
+  const spMap = new Map(squidSpecies.map((s) => [s.id, s]));
+  const invoices = [
+    {
+      id: 'i1',
+      lineItems: [
+        { speciesId: 'prd-015', productDescription: 'FROZEN LOLIGO SQUID 3/6', weightKg: 2000, amountCurrency: 10000, hsCode: '03074320' },
+        { speciesId: 'prd-027', productDescription: 'FROZEN SQUID WHOLE 10/20', weightKg: 3000, amountCurrency: 12000, hsCode: '03074320' }
+      ]
+    },
+    {
+      id: 'i2',
+      lineItems: [
+        { speciesId: 'prd-030', productDescription: 'Frozen Squid 6/10', weightKg: 4000, amountCurrency: 16000, hsCode: '03074320' }
+      ]
+    }
+  ];
+
+  const matchStrict = (l, pId) => {
+    const sp = spMap.get(l.speciesId);
+    const target = spMap.get(pId)?.name.toLowerCase() || pId.toLowerCase();
+    if (l.speciesId === pId || sp?.id === pId) return true;
+    if (!sp && (l.productDescription || '').toLowerCase() === target) return true;
+    return false;
+  };
+
+  // Filtering by prd-027 (FROZEN SQUID WHOLE) matches only i1's prd-027 line (3000 kg, $12,000), NOT i2 (prd-030)
+  const matchedInvs = invoices.filter((inv) => inv.lineItems.some((l) => matchStrict(l, 'prd-027')));
+  assert.equal(matchedInvs.length, 1);
+  assert.equal(matchedInvs[0].id, 'i1');
+  const matchedWeight = matchedInvs[0].lineItems.filter((l) => matchStrict(l, 'prd-027')).reduce((s, l) => s + l.weightKg, 0);
+  const matchedUsd = matchedInvs[0].lineItems.filter((l) => matchStrict(l, 'prd-027')).reduce((s, l) => s + l.amountCurrency, 0);
+  assert.equal(matchedWeight, 3000);
+  assert.equal(matchedUsd, 12000);
+});
+
 
 
 
