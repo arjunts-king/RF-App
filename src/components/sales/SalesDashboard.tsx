@@ -4,6 +4,7 @@ import { SalesInvoice } from '../../types';
 import { formatINR, formatKg, formatForwardRate } from '../../utils/calculations';
 import { getSettledInvoiceShortfallBreakdown } from '../../utils/collectionAnalysis';
 import { resolveInvoiceDestinationCountry } from '../../utils/portDeduplication';
+import { normalizeProductBaseName, findBestMatchingSpecies } from '../../utils/productMatching';
 import { convertToCSV, downloadFile } from '../../utils/exportUtils';
 import { PageHeader } from '../common/PageHeader';
 import { BentoCard } from '../common/BentoCard';
@@ -187,11 +188,17 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
     const sp = speciesMap.get(l.speciesId);
     const lineDesc = (l.productDescription || '').trim().toLowerCase();
     const spName = (sp?.name || '').trim().toLowerCase();
-    const lineBase = lineDesc.replace(/\s+(?:u\/\d+|\d+\/\d+|\d+\/\s*up)$/i, '').trim();
+    const lineBase = normalizeProductBaseName(lineDesc);
+    const bestSp = lineDesc ? findBestMatchingSpecies(lineDesc, species) : undefined;
+    const spBase = sp ? normalizeProductBaseName(sp.name) : '';
+    const spMatchesLine =
+      Boolean(spBase) &&
+      (spBase === lineBase || lineBase.startsWith(spBase + ' ') || lineBase.includes(' ' + spBase + ' '));
 
     return productIds.some((pId) => {
       const opt = productOptions.find((o) => o.id === pId);
       const targetLabel = (opt?.label || pId).trim().toLowerCase();
+      const targetBase = normalizeProductBaseName(targetLabel);
 
       if (l.speciesId === pId) return true;
       if (sp?.id === pId) return true;
@@ -199,8 +206,9 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
       if (lineDesc && lineDesc === targetLabel) return true;
       if (spName && spName === targetLabel) return true;
 
-      // Only fall back to base-name matching if the line is NOT already linked to a different Species master
-      if (!sp && lineBase && lineBase === targetLabel) return true;
+      // If line was unlinked OR mis-linked to a generic/non-matching species, match via normalized base description
+      if ((!sp || !spMatchesLine) && bestSp && bestSp.id === pId) return true;
+      if (!sp && lineBase && targetBase && lineBase === targetBase) return true;
       return false;
     });
   };

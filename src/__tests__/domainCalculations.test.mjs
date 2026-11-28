@@ -57,6 +57,10 @@ import {
 } from '../utils/portDeduplication.ts';
 
 import {
+  relinkSalesInvoiceLineSpecies
+} from '../utils/productMatching.ts';
+
+import {
   computeOutstandingFromAdvance,
   computeSettlementReconciliation,
   getSettledInvoiceShortfallBreakdown,
@@ -6907,6 +6911,33 @@ test('Squid product filtering isolation: selecting one squid product does not cr
   const matchedUsd = matchedInvs[0].lineItems.filter((l) => matchStrict(l, 'prd-027')).reduce((s, l) => s + l.amountCurrency, 0);
   assert.equal(matchedWeight, 3000);
   assert.equal(matchedUsd, 12000);
+});
+
+test('Product relationship repair: relinkSalesInvoiceLineSpecies reconnects mis-linked Frozen Squid B Grade lines to prd-032', () => {
+  const speciesList = [
+    { id: 'prd-001', name: 'Frozen RibbonFish B Grade' },
+    { id: 'prd-023', name: 'Frozen Squid Semi Needle Whole-A Grade' },
+    { id: 'prd-030', name: 'Frozen Squid' },
+    { id: 'prd-032', name: 'FROZEN SQUID B GRADE' }
+  ];
+  const invoices = [
+    {
+      id: 'inv-a',
+      lineItems: [
+        { speciesId: 'prd-001', productDescription: 'FROZEN SQUID B GRADE 3/6', weightKg: 1512, amountCurrency: 7333.2 },
+        { speciesId: 'prd-030', productDescription: 'FROZEN SQUID B GRADE 6/10', weightKg: 1220.4, amountCurrency: 4454.46 },
+        { speciesId: '', productDescription: 'FROZEN SQUID B GRADE U/3', weightKg: 21.6, amountCurrency: 129.6 },
+        { speciesId: 'prd-023', productDescription: 'Frozen Squid Semi Needle A Grade 10/20', weightKg: 500, amountCurrency: 2500 }
+      ]
+    }
+  ];
+
+  const { salesInvoices: repaired, relinkedCount } = relinkSalesInvoiceLineSpecies(invoices, speciesList);
+  assert.equal(relinkedCount, 3);
+  assert.equal(repaired[0].lineItems[0].speciesId, 'prd-032');
+  assert.equal(repaired[0].lineItems[1].speciesId, 'prd-032');
+  assert.equal(repaired[0].lineItems[2].speciesId, 'prd-032');
+  assert.equal(repaired[0].lineItems[3].speciesId, 'prd-023');
 });
 
 

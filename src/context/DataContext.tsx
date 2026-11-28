@@ -36,6 +36,7 @@ import {
   InventoryCalculationResult
 } from '../types';
 import { normalizePortKey, deduplicatePortsWithInvoices, restoreMissingPorts } from '../utils/portDeduplication';
+import { relinkSalesInvoiceLineSpecies } from '../utils/productMatching';
 import {
   DEFAULT_BUSINESS_SETTINGS,
   INITIAL_SUPPLIERS,
@@ -1262,6 +1263,11 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         workingInvoices = restored.salesInvoices;
         changedPorts = restored.restoredCount > 0;
         changedInvoices = restored.relinkedInvoices > 0;
+      }
+      const relinkedLines = relinkSalesInvoiceLineSpecies(workingInvoices, species);
+      if (relinkedLines.relinkedCount > 0) {
+        workingInvoices = relinkedLines.salesInvoices;
+        changedInvoices = true;
       }
     }
 
