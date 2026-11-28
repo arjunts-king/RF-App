@@ -176,7 +176,7 @@ export const MultiSelectFilter: React.FC<MultiSelectFilterProps> = ({
       >
         <div className="inline-flex items-center gap-1.5 min-w-0">
           {Icon && <Icon className={`w-3.5 h-3.5 shrink-0 ${isFiltered ? 'text-rose-600' : 'text-ink-400'}`} />}
-          <span className="truncate max-w-[150px]">{buttonSummary}</span>
+          <span className="truncate max-w-[240px]">{buttonSummary}</span>
 
           {selectedIds.length > 1 && (
             <span
@@ -212,7 +212,7 @@ export const MultiSelectFilter: React.FC<MultiSelectFilterProps> = ({
 
       {/* Popover Dropdown */}
       {isOpen && (
-        <div className={`absolute ${align === 'right' ? 'right-0' : 'left-0'} mt-1.5 w-64 sm:w-72 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-2xl border border-gray-200/90 z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-100`}>
+        <div className={`absolute ${align === 'right' ? 'right-0' : 'left-0'} mt-1.5 w-80 sm:w-[420px] max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-2xl border border-gray-200/90 z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-100`}>
           {/* Header & Search */}
           <div className="p-2.5 bg-gray-50/80 border-b border-gray-100 space-y-2">
             <div className="flex items-center justify-between text-[11px] font-bold text-ink-700 px-1">
@@ -269,15 +269,16 @@ export const MultiSelectFilter: React.FC<MultiSelectFilterProps> = ({
                   <div
                     key={opt.id}
                     onClick={() => toggleOption(opt.id)}
-                    className={`flex items-center justify-between p-2 rounded-xl text-xs cursor-pointer transition select-none ${
+                    title={opt.label}
+                    className={`flex items-start justify-between gap-2 p-2 rounded-xl text-xs cursor-pointer transition select-none ${
                       isSelected
                         ? 'bg-rose-50/60 text-ink-900 font-semibold'
                         : 'hover:bg-gray-50 text-ink-700'
                     }`}
                   >
-                    <div className="flex items-center gap-2.5 min-w-0 pr-2">
+                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
                       <div
-                        className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
+                        className={`w-4 h-4 mt-0.5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
                           isSelected
                             ? activeColor.check
                             : 'border-gray-300 bg-white'
@@ -285,10 +286,10 @@ export const MultiSelectFilter: React.FC<MultiSelectFilterProps> = ({
                       >
                         {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                       </div>
-                      <div className="truncate">
-                        <span className="block truncate">{opt.label}</span>
+                      <div className="min-w-0 flex-1">
+                        <span className="block whitespace-normal break-words leading-snug">{opt.label}</span>
                         {opt.subLabel && (
-                          <span className="block text-[10px] text-ink-400 font-normal truncate">
+                          <span className="block text-[10px] text-ink-400 font-normal whitespace-normal break-words leading-snug mt-0.5">
                             {opt.subLabel}
                           </span>
                         )}
