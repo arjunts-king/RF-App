@@ -217,19 +217,23 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
   const doesLineMatchSpeciesHead = (l: SalesInvoice['lineItems'][number], headIds: string[]): boolean => {
     if (headIds.length === 0) return true;
     const sp = speciesMap.get(l.speciesId);
-    const inferred = inferSpeciesHeadFromName(l.productDescription || sp?.name || '');
+    const inferred = inferSpeciesHeadFromName(`${l.productDescription || ''} ${sp?.name || ''}`);
     const spHeadId = sp?.speciesHeadId || inferred?.speciesHeadId;
     const spHeadName = (sp?.speciesHeadName || inferred?.speciesHeadName || '').toLowerCase();
     const spNameLower = (sp?.name || '').toLowerCase();
     const descLower = (l.productDescription || '').toLowerCase();
+    const spNorm = spNameLower.replace(/[^a-z0-9]/g, '');
+    const descNorm = descLower.replace(/[^a-z0-9]/g, '');
 
     return headIds.some((selectedHeadId) => {
       const headObj = speciesHeads.find((h) => h.id === selectedHeadId);
       const headNameLower = headObj ? headObj.name.toLowerCase() : '';
+      const headNorm = headNameLower.replace(/[^a-z0-9]/g, '');
       return (
         spHeadId === selectedHeadId ||
         (spHeadName && headNameLower && spHeadName === headNameLower) ||
-        (headNameLower && (descLower.includes(headNameLower) || spNameLower.includes(headNameLower)))
+        (headNameLower && (descLower.includes(headNameLower) || spNameLower.includes(headNameLower))) ||
+        (headNorm.length >= 4 && (descNorm.includes(headNorm) || spNorm.includes(headNorm)))
       );
     });
   };
@@ -290,14 +294,20 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
       if (selectedSpeciesHeadIds.length > 0) {
         const lineMatch = inv.lineItems?.some((l) => doesLineMatchSpeciesHead(l, selectedSpeciesHeadIds));
         if (!lineMatch) {
-          const commLower = (inv.commodityDescription || '').toLowerCase();
-          const hasCommodityHead =
-            (!inv.lineItems || inv.lineItems.length === 0) &&
-            selectedSpeciesHeadIds.some((selectedHeadId) => {
-              const headObj = speciesHeads.find((h) => h.id === selectedHeadId);
-              const headNameLower = headObj ? headObj.name.toLowerCase() : '';
-              return Boolean(headNameLower && commLower.includes(headNameLower));
-            });
+          const commDesc = inv.commodityDescription || '';
+          const commLower = commDesc.toLowerCase();
+          const commNorm = commLower.replace(/[^a-z0-9]/g, '');
+          const inferredComm = inferSpeciesHeadFromName(commDesc);
+          const hasCommodityHead = selectedSpeciesHeadIds.some((selectedHeadId) => {
+            const headObj = speciesHeads.find((h) => h.id === selectedHeadId);
+            const headNameLower = headObj ? headObj.name.toLowerCase() : '';
+            const headNorm = headNameLower.replace(/[^a-z0-9]/g, '');
+            return (
+              inferredComm?.speciesHeadId === selectedHeadId ||
+              Boolean(headNameLower && commLower.includes(headNameLower)) ||
+              Boolean(headNorm.length >= 4 && commNorm.includes(headNorm))
+            );
+          });
           if (!hasCommodityHead) return false;
         }
       }
@@ -346,7 +356,7 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
     }
 
     const matchingLines = lines.filter(doesLineMatchActiveFilters);
-    if (matchingLines.length === lines.length) {
+    if (matchingLines.length === 0 || matchingLines.length === lines.length) {
       return {
         weightKg: fullWeight,
         usd: fullUsd,
@@ -361,11 +371,13 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
 
     const matchedWeight = matchingLines.reduce((ls, l) => ls + (Number(l.weightKg) || 0), 0);
     const matchedUsd = matchingLines.reduce((ls, l) => ls + (Number(l.amountCurrency) || 0), 0);
-    const ratio = fullUsd > 0 ? Math.min(1, Math.max(0, matchedUsd / fullUsd)) : 0;
+    const effectiveMatchedWeight = matchedWeight > 0 ? matchedWeight : fullWeight;
+    const effectiveMatchedUsd = matchedUsd > 0 ? matchedUsd : fullUsd;
+    const ratio = fullUsd > 0 ? Math.min(1, Math.max(0, effectiveMatchedUsd / fullUsd)) : 0;
 
     return {
-      weightKg: matchedWeight,
-      usd: matchedUsd,
+      weightKg: effectiveMatchedWeight,
+      usd: effectiveMatchedUsd,
       fobUsd: (inv.totalFobValueCurrency || 0) * ratio,
       fobInr: (inv.totalFobValueINR || 0) * ratio,
       realizedInr: (inv.totalRealizedINR || 0) * ratio,

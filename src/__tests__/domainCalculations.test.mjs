@@ -7018,6 +7018,13 @@ test('Financial Year window isolation: FY 2026-27 keeps seafood_v2_ prefix while
   assert.equal(getDbPrefixForFinancialYear('2025-26'), 'seafood_fy2526_');
 });
 
+test('Ribbonfish Species Head inference handles hyphenated, spaced, and spelling variants', async () => {
+  const { inferSpeciesHeadFromName } = await import('../data/speciesHeadsData.ts');
+  assert.equal(inferSpeciesHeadFromName('FROZEN RIBBON-FISH A GRADE')?.speciesHeadId, 'sh-001');
+  assert.equal(inferSpeciesHeadFromName('Frozen Ribbionfish Whole')?.speciesHeadId, 'sh-001');
+  assert.equal(inferSpeciesHeadFromName('FROZEN RIBBON FISH 200/300')?.speciesHeadId, 'sh-001');
+});
+
 
 
 
