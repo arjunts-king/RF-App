@@ -216,6 +216,25 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
 
   const doesLineMatchSpeciesHead = (l: SalesInvoice['lineItems'][number], headIds: string[]): boolean => {
     if (headIds.length === 0) return true;
+
+    // 1. Direct parity with Products filter: any line matching a product assigned to the selected Species Head(s) must match
+    const headNameSet = new Set(
+      headIds
+        .map((id) => speciesHeads.find((h) => h.id === id)?.name.trim().toLowerCase())
+        .filter(Boolean) as string[]
+    );
+    const headProductIds = species
+      .filter(
+        (s) =>
+          (s.speciesHeadId && headIds.includes(s.speciesHeadId)) ||
+          (s.speciesHeadName && headNameSet.has(s.speciesHeadName.trim().toLowerCase()))
+      )
+      .map((s) => s.id);
+    if (headProductIds.length > 0 && doesLineMatchProduct(l, headProductIds)) {
+      return true;
+    }
+
+    // 2. Fallback inference by description, species name, or HSN
     const sp = speciesMap.get(l.speciesId);
     const inferred = inferSpeciesHeadFromName(`${l.productDescription || ''} ${sp?.name || ''}`);
     const spHeadId = sp?.speciesHeadId || inferred?.speciesHeadId;
