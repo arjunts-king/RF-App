@@ -6995,6 +6995,23 @@ test('Invoice total weight & USD preservation: unfiltered & 100%-matched invoice
   assert.equal(totals[1].usd, 25000);
 });
 
+test('Species Head completeness: custom/unlinked Vannamei, Poovalan, and Deepsea lines infer their Species Head so all-heads sum equals unfiltered total', async () => {
+  const { INITIAL_SPECIES_HEADS, inferSpeciesHeadFromName } = await import('../data/speciesHeadsData.ts');
+  const lines = [
+    { productDescription: 'Frozen PUD Vannamei Shrimps 100/200', weightKg: 8270.6 },
+    { productDescription: 'FROZEN PUD POOVALAN SHRIMPS 200/300', weightKg: 6000 },
+    { productDescription: 'Frozen Deepsea PUD Shrimp 100/200', weightKg: 4000 }
+  ];
+  const allHeadIds = new Set(INITIAL_SPECIES_HEADS.map((h) => h.id));
+  const matchedWeight = lines
+    .filter((l) => {
+      const inferred = inferSpeciesHeadFromName(l.productDescription);
+      return inferred && allHeadIds.has(inferred.speciesHeadId);
+    })
+    .reduce((s, l) => s + l.weightKg, 0);
+  assert.equal(matchedWeight, 18270.6);
+});
+
 
 
 

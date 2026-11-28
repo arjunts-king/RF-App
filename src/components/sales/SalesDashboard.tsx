@@ -5,6 +5,7 @@ import { formatINR, formatKg, formatForwardRate } from '../../utils/calculations
 import { getSettledInvoiceShortfallBreakdown } from '../../utils/collectionAnalysis';
 import { resolveInvoiceDestinationCountry } from '../../utils/portDeduplication';
 import { normalizeProductBaseName, findBestMatchingSpecies } from '../../utils/productMatching';
+import { inferSpeciesHeadFromName } from '../../data/speciesHeadsData';
 import { convertToCSV, downloadFile } from '../../utils/exportUtils';
 import { PageHeader } from '../common/PageHeader';
 import { BentoCard } from '../common/BentoCard';
@@ -216,8 +217,9 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
   const doesLineMatchSpeciesHead = (l: SalesInvoice['lineItems'][number], headIds: string[]): boolean => {
     if (headIds.length === 0) return true;
     const sp = speciesMap.get(l.speciesId);
-    const spHeadId = sp?.speciesHeadId;
-    const spHeadName = (sp?.speciesHeadName || '').toLowerCase();
+    const inferred = inferSpeciesHeadFromName(l.productDescription || sp?.name || '');
+    const spHeadId = sp?.speciesHeadId || inferred?.speciesHeadId;
+    const spHeadName = (sp?.speciesHeadName || inferred?.speciesHeadName || '').toLowerCase();
     const spNameLower = (sp?.name || '').toLowerCase();
     const descLower = (l.productDescription || '').toLowerCase();
 

@@ -1183,7 +1183,13 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
               }
             }
           }
-          const customProductsIdb = Array.from(customUniqueMap.values());
+          const customProductsIdb = Array.from(customUniqueMap.values()).map((sp) => {
+            if (sp.speciesHeadId && sp.speciesHeadName) return sp;
+            const inferred = inferSpeciesHeadFromName(sp.name);
+            return inferred
+              ? { ...sp, speciesHeadId: sp.speciesHeadId || inferred.speciesHeadId, speciesHeadName: sp.speciesHeadName || inferred.speciesHeadName }
+              : sp;
+          });
 
           const canonicalProducts = VERIFIED_SPECIES.map((v) => {
             const canonical = DEFAULT_PRODUCT_HEAD_MAP[v.id] || inferSpeciesHeadFromName(v.name);
@@ -7110,6 +7116,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
         if (!matchedSpec && (cleanSpec || rawSpec) && autoCreateMaster) {
           const specNameToUse = cleanSpec || rawSpec;
+          const inferredHead = inferSpeciesHeadFromName(specNameToUse);
           const newSpec: Species = {
             id: `sp-${Date.now()}-${mutableSpecies.length + 1}`,
             code: specNameToUse.substring(0, 3).toUpperCase(),
@@ -7118,6 +7125,8 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             scientificName: '',
             category: 'Export Finish',
             hsCode: String(getFlexibleValue(row, ['hsnsac', 'hscode', 'hsitccode', 'hs', 'sac']) || '03061790'),
+            speciesHeadId: inferredHead?.speciesHeadId,
+            speciesHeadName: inferredHead?.speciesHeadName,
             active: true
           };
           mutableSpecies.push(newSpec);
