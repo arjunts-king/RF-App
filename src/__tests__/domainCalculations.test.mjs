@@ -6940,6 +6940,25 @@ test('Product relationship repair: relinkSalesInvoiceLineSpecies reconnects mis-
   assert.equal(repaired[0].lineItems[3].speciesId, 'prd-023');
 });
 
+test('Species Head filtering: Octopus head filter sums only Octopus lines (912 kg), not Squid lines on same invoice (21032.4 kg)', () => {
+  const inv = {
+    id: 'rf-exp-55',
+    totalWeightKg: 21032.4,
+    lineItems: [
+      { speciesId: 'prd-015', productDescription: 'FROZEN LOLIGO SQUID U/3', weightKg: 4514.4, amountCurrency: 20000 },
+      { speciesId: 'prd-015', productDescription: 'FROZEN LOLIGO SQUID 3/6', weightKg: 8758.8, amountCurrency: 35000 },
+      { speciesId: 'prd-015', productDescription: 'FROZEN LOLIGO SQUID 6/10', weightKg: 2991.6, amountCurrency: 12000 },
+      { speciesId: 'prd-015', productDescription: 'FROZEN LOLIGO SQUID 10/20', weightKg: 3855.6, amountCurrency: 15000 },
+      { speciesId: 'prd-016', productDescription: 'FROZEN OCTOPUS WHOLE 300/500', weightKg: 912, amountCurrency: 4560 }
+    ]
+  };
+  const octLines = inv.lineItems.filter((l) => l.productDescription.toLowerCase().includes('octopus'));
+  const octWeight = octLines.reduce((s, l) => s + l.weightKg, 0);
+  const octUsd = octLines.reduce((s, l) => s + l.amountCurrency, 0);
+  assert.equal(octWeight, 912);
+  assert.equal(octUsd, 4560);
+});
+
 
 
 

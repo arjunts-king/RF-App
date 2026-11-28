@@ -213,6 +213,30 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
     });
   };
 
+  const doesLineMatchSpeciesHead = (l: SalesInvoice['lineItems'][number], headIds: string[]): boolean => {
+    if (headIds.length === 0) return true;
+    const sp = speciesMap.get(l.speciesId);
+    const spHeadId = sp?.speciesHeadId;
+    const spHeadName = (sp?.speciesHeadName || '').toLowerCase();
+    const spNameLower = (sp?.name || '').toLowerCase();
+    const descLower = (l.productDescription || '').toLowerCase();
+
+    return headIds.some((selectedHeadId) => {
+      const headObj = speciesHeads.find((h) => h.id === selectedHeadId);
+      const headNameLower = headObj ? headObj.name.toLowerCase() : '';
+      return (
+        spHeadId === selectedHeadId ||
+        (spHeadName && headNameLower && spHeadName === headNameLower) ||
+        (headNameLower && (descLower.includes(headNameLower) || spNameLower.includes(headNameLower)))
+      );
+    });
+  };
+
+  const hasLineLevelFilter = selectedProductIds.length > 0 || selectedSpeciesHeadIds.length > 0;
+
+  const doesLineMatchActiveFilters = (l: SalesInvoice['lineItems'][number]): boolean =>
+    doesLineMatchProduct(l, selectedProductIds) && doesLineMatchSpeciesHead(l, selectedSpeciesHeadIds);
+
   // Combinable Multi-Filtering
   const filteredInvoices = useMemo(() => {
     return salesInvoices.filter((inv) => {
@@ -262,32 +286,18 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
       }
 
       if (selectedSpeciesHeadIds.length > 0) {
-        const hasHead = selectedSpeciesHeadIds.some((selectedHeadId) => {
-          const headObj = speciesHeads.find((h) => h.id === selectedHeadId);
-          const headNameLower = headObj ? headObj.name.toLowerCase() : '';
-
-          const lineMatch = inv.lineItems?.some((l) => {
-            const sp = speciesMap.get(l.speciesId);
-            const headId = sp?.speciesHeadId;
-            const headName = (sp?.speciesHeadName || '').toLowerCase();
-            const descLower = (l.productDescription || '').toLowerCase();
-
-            return (
-              headId === selectedHeadId ||
-              (headName && headNameLower && headName === headNameLower) ||
-              (headNameLower && descLower.includes(headNameLower))
-            );
-          });
-
-          if (lineMatch) return true;
-
+        const lineMatch = inv.lineItems?.some((l) => doesLineMatchSpeciesHead(l, selectedSpeciesHeadIds));
+        if (!lineMatch) {
           const commLower = (inv.commodityDescription || '').toLowerCase();
-          if (headNameLower && commLower.includes(headNameLower)) return true;
-
-          return false;
-        });
-
-        if (!hasHead) return false;
+          const hasCommodityHead =
+            (!inv.lineItems || inv.lineItems.length === 0) &&
+            selectedSpeciesHeadIds.some((selectedHeadId) => {
+              const headObj = speciesHeads.find((h) => h.id === selectedHeadId);
+              const headNameLower = headObj ? headObj.name.toLowerCase() : '';
+              return Boolean(headNameLower && commLower.includes(headNameLower));
+            });
+          if (!hasCommodityHead) return false;
+        }
       }
 
       return true;
@@ -311,30 +321,28 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
     productOptions
   ]);
 
-  // KPI Calculations (when product filter is active, sum matching line-item weights & USD so multi-product invoices stay accurate)
+  // KPI Calculations (when product or species-head filter is active, sum matching line-item weights & USD so multi-product invoices stay accurate)
   const totalInvoices = filteredInvoices.length;
-  const totalWeightKg =
-    selectedProductIds.length > 0
-      ? filteredInvoices.reduce(
-          (s, inv) =>
-            s +
-            inv.lineItems
-              .filter((l) => doesLineMatchProduct(l, selectedProductIds))
-              .reduce((ls, l) => ls + (Number(l.weightKg) || 0), 0),
-          0
-        )
-      : filteredInvoices.reduce((s, inv) => s + inv.totalWeightKg, 0);
-  const totalUSD =
-    selectedProductIds.length > 0
-      ? filteredInvoices.reduce(
-          (s, inv) =>
-            s +
-            inv.lineItems
-              .filter((l) => doesLineMatchProduct(l, selectedProductIds))
-              .reduce((ls, l) => ls + (Number(l.amountCurrency) || 0), 0),
-          0
-        )
-      : filteredInvoices.reduce((s, inv) => s + inv.totalAmountCurrency, 0);
+  const totalWeightKg = hasLineLevelFilter
+    ? filteredInvoices.reduce(
+        (s, inv) =>
+          s +
+          inv.lineItems
+            .filter(doesLineMatchActiveFilters)
+            .reduce((ls, l) => ls + (Number(l.weightKg) || 0), 0),
+        0
+      )
+    : filteredInvoices.reduce((s, inv) => s + inv.totalWeightKg, 0);
+  const totalUSD = hasLineLevelFilter
+    ? filteredInvoices.reduce(
+        (s, inv) =>
+          s +
+          inv.lineItems
+            .filter(doesLineMatchActiveFilters)
+            .reduce((ls, l) => ls + (Number(l.amountCurrency) || 0), 0),
+        0
+      )
+    : filteredInvoices.reduce((s, inv) => s + inv.totalAmountCurrency, 0);
   const totalFOB = filteredInvoices.reduce((s, inv) => s + (inv.totalFobValueCurrency || 0), 0);
   const totalFobINR = filteredInvoices.reduce((s, inv) => s + (inv.totalFobValueINR || 0), 0);
   const avgUSDPerKg = totalWeightKg > 0 ? totalUSD / totalWeightKg : 0;
@@ -373,9 +381,12 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
   // Customer-wise Distribution (Top 5)
   const custDistributionMap = new Map<string, number>();
   filteredInvoices.forEach((inv) => {
+    const invVal = hasLineLevelFilter
+      ? inv.lineItems.filter(doesLineMatchActiveFilters).reduce((ls, l) => ls + (Number(l.amountCurrency) || 0), 0)
+      : inv.totalAmountCurrency;
     custDistributionMap.set(
       inv.consigneeId,
-      (custDistributionMap.get(inv.consigneeId) || 0) + inv.totalAmountCurrency
+      (custDistributionMap.get(inv.consigneeId) || 0) + invVal
     );
   });
   const topCustomers = Array.from(custDistributionMap.entries())
@@ -408,7 +419,7 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
 
     filteredInvoices.forEach((inv) => {
       inv.lineItems.forEach((l) => {
-        if (selectedProductIds.length > 0 && !doesLineMatchProduct(l, selectedProductIds)) return;
+        if (hasLineLevelFilter && !doesLineMatchActiveFilters(l)) return;
         const sp = speciesMap.get(l.speciesId);
         const name = (sp?.name || l.productDescription || 'Export Seafood').trim();
         const headName = sp?.speciesHeadName || (sp?.speciesHeadId ? speciesHeads.find((h) => h.id === sp.speciesHeadId)?.name : undefined);
@@ -448,7 +459,7 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
     });
 
     return map;
-  }, [filteredInvoices, speciesMap, speciesHeads, selectedProductIds, productOptions]);
+  }, [filteredInvoices, speciesMap, speciesHeads, selectedProductIds, selectedSpeciesHeadIds, productOptions]);
 
   const fullProductShareMatrix = useMemo(() => {
     return Array.from(productShareMap.values()).map((item) => {
@@ -551,9 +562,12 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
   // Destination Port-wise Distribution (Top 4)
   const podDistributionMap = new Map<string, number>();
   filteredInvoices.forEach((inv) => {
+    const invWt = hasLineLevelFilter
+      ? inv.lineItems.filter(doesLineMatchActiveFilters).reduce((ls, l) => ls + (Number(l.weightKg) || 0), 0)
+      : inv.totalWeightKg;
     podDistributionMap.set(
       inv.portOfDischargeId,
-      (podDistributionMap.get(inv.portOfDischargeId) || 0) + inv.totalWeightKg
+      (podDistributionMap.get(inv.portOfDischargeId) || 0) + invWt
     );
   });
   const topPorts = Array.from(podDistributionMap.entries())
