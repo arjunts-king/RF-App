@@ -31,6 +31,9 @@ export const SalesAnalysisView: React.FC = () => {
     syncFromInvoices(salesInvoices, species, speciesHeads, customers);
   }, [salesInvoices, species, speciesHeads, customers, syncFromInvoices]);
 
+  const invoiceMap = useMemo(() => new Map(salesInvoices.map((inv) => [inv.id, inv])), [salesInvoices]);
+  const speciesMap = useMemo(() => new Map(species.map((sp) => [sp.id, sp])), [species]);
+
   const filteredEntries = useMemo(() => {
     return applySharedFiltersToSales(performanceSales, filters);
   }, [performanceSales, filters]);
@@ -212,8 +215,29 @@ export const SalesAnalysisView: React.FC = () => {
 
                   return (
                     <tr key={entry.id} className="hover:bg-rose-50/30 transition-colors">
-                      <td className="px-2.5 py-2 font-semibold text-ink-900 whitespace-nowrap">
-                        {entry.speciesHeadName}
+                      <td className="px-2.5 py-2 font-semibold text-ink-900">
+                        <div className="whitespace-nowrap">{entry.speciesHeadName}</div>
+                        {(() => {
+                          const inv = invoiceMap.get(entry.invoiceId);
+                          const items = inv?.lineItems || [];
+                          if (items.length < 2) return null;
+                          const itemNames = Array.from(
+                            new Set(
+                              items.map(
+                                (l) => (speciesMap.get(l.speciesId)?.name || l.productDescription || 'Export Item').trim()
+                              )
+                            )
+                          );
+                          return (
+                            <div className="mt-1 flex flex-col gap-0.5 text-[10px] font-normal text-ink-600 leading-tight">
+                              {itemNames.map((name, idx) => (
+                                <span key={idx} className="truncate max-w-[220px]" title={name}>
+                                  • {name}
+                                </span>
+                              ))}
+                            </div>
+                          );
+                        })()}
                       </td>
                       <td className="px-2.5 py-2 whitespace-nowrap text-ink-600">
                         {formatDDMMYYYY(entry.invoiceDate)}

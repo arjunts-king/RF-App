@@ -8,21 +8,25 @@ import {
   applySharedFiltersToExpenses,
   applySharedFiltersToSales,
   formatINR,
+  formatUSD,
   formatDDMMYYYY,
   exportLedgerExcel,
   printPdfReport,
   resolveSpeciesHead,
 } from '../../utils/performanceHelpers';
+import { getSettledInvoiceShortfallBreakdown } from '../../utils/collectionAnalysis';
 import { FileSpreadsheet, Printer, ShieldAlert, X, TrendingUp, TrendingDown } from 'lucide-react';
 
 interface LedgerLine {
   id: string;
   particulars: string;
   amount: number | null;
+  usdAmount?: number | null;
   isDivider?: boolean;
   isTotal?: boolean;
+  isSubtotal?: boolean;
   isDeduction?: boolean;
-  drillType?: 'sales' | 'drawback' | 'rodtep' | 'closing_stock' | 'opening_stock' | 'purchase' | 'purchase_exp' | 'invoice_exp';
+  drillType?: 'sales' | 'sales_realized' | 'sales_unrealized' | 'drawback' | 'rodtep' | 'closing_stock' | 'opening_stock' | 'purchase' | 'purchase_exp' | 'invoice_exp';
   expenseField?: string;
 }
 
@@ -216,10 +220,123 @@ export const SpeciesLedgerView: React.FC = () => {
     return { openingStock: opening, closingStock: closing };
   }, [inventoryItems, invItemHeadMap, inventoryCalculation, selectedHeadId, filters]);
 
-  const totalKg = useMemo(() => scopedSales.reduce((s, r) => s + (r.weightKg || 0), 0), [scopedSales]);
+  // Authoritative Sales Module calculation (line-item scoped by Species Head, broken down into Realized & Unrealized in USD and INR)
+  const salesModuleRows = useMemo(() => {
+    const activeHeadIds =
+      selectedHeadId !== 'ALL'
+        ? [selectedHeadId]
+        : filters.speciesHeadIds;
+
+    return salesInvoices
+      .filter((inv) => {
+        if (inv.isVoided) return false;
+        if (filters.dateFrom && inv.invoiceDate < filters.dateFrom) return false;
+        if (filters.dateTo && inv.invoiceDate > filters.dateTo) return false;
+        if (filters.financialYear && inv.financialYear && inv.financialYear !== filters.financialYear) return false;
+        if (filters.month && !inv.invoiceDate.startsWith(filters.month)) return false;
+        if (filters.customerIds.length > 0 && !filters.customerIds.includes(inv.consigneeId)) return false;
+        if (filters.invoiceNumbers.length > 0 && !filters.invoiceNumbers.includes(inv.invoiceNo)) return false;
+        if (filters.portIds && filters.portIds.length > 0) {
+          if (!inv.portOfDischargeId || !filters.portIds.includes(inv.portOfDischargeId)) return false;
+        }
+        return true;
+      })
+      .map((inv) => {
+        const lines = inv.lineItems || [];
+        const lineWeightSum = lines.reduce((s, l) => s + (Number(l.weightKg) || 0), 0);
+        const lineUsdSum = lines.reduce((s, l) => s + (Number(l.amountCurrency) || 0), 0);
+        const fullWeight = Number(inv.totalWeightKg) > 0 ? Number(inv.totalWeightKg) : lineWeightSum;
+        const fullUsd = Number(inv.totalAmountCurrency) > 0 ? Number(inv.totalAmountCurrency) : lineUsdSum;
+
+        let matchedWeight = fullWeight;
+        let matchedUsd = fullUsd;
+        const headNames: string[] = [];
+
+        if (lines.length > 0) {
+          const matchingLines =
+            activeHeadIds.length === 0
+              ? lines
+              : lines.filter((l) => {
+                  const resolved = resolveSpeciesHead(l.speciesId, l.productDescription, species, speciesHeads);
+                  return activeHeadIds.includes(resolved.headId);
+                });
+          if (matchingLines.length === 0) return null;
+
+          if (activeHeadIds.length > 0 && matchingLines.length < lines.length) {
+            matchedWeight = matchingLines.reduce((s, l) => s + (Number(l.weightKg) || 0), 0);
+            matchedUsd = matchingLines.reduce((s, l) => s + (Number(l.amountCurrency) || 0), 0);
+          }
+
+          matchingLines.forEach((l) => {
+            const resolved = resolveSpeciesHead(l.speciesId, l.productDescription, species, speciesHeads);
+            if (resolved.headName && !headNames.includes(resolved.headName)) {
+              headNames.push(resolved.headName);
+            }
+          });
+        } else {
+          const resolved = resolveSpeciesHead(undefined, inv.commodityDescription, species, speciesHeads);
+          if (activeHeadIds.length > 0 && !activeHeadIds.includes(resolved.headId)) return null;
+          if (resolved.headName) headNames.push(resolved.headName);
+        }
+
+        const ratio =
+          fullUsd > 0
+            ? Math.min(1, Math.max(0, matchedUsd / fullUsd))
+            : fullWeight > 0
+            ? Math.min(1, Math.max(0, matchedWeight / fullWeight))
+            : 1;
+
+        const breakdown = getSettledInvoiceShortfallBreakdown(inv);
+        const invRealizedUSD = Math.min(fullUsd, Number(inv.totalRealizedCurrency) || 0);
+        const invUnrealizedUSD = Math.max(0, breakdown.unrealizedBalanceUSD);
+
+        const realizedUSD = Number((invRealizedUSD * ratio).toFixed(2));
+        const unrealizedUSD = Number((invUnrealizedUSD * ratio).toFixed(2));
+        const totalUSD = Number((realizedUSD + unrealizedUSD).toFixed(2));
+
+        const invExRate =
+          (inv.exchangeRate || 0) > 0
+            ? inv.exchangeRate
+            : invRealizedUSD > 0 && (inv.totalRealizedINR || 0) > 0
+            ? inv.totalRealizedINR / invRealizedUSD
+            : 84.5;
+        const invRealizedINR =
+          (inv.totalRealizedINR || 0) > 0
+            ? inv.totalRealizedINR
+            : invRealizedUSD > 0
+            ? invRealizedUSD * invExRate
+            : 0;
+
+        const realizedINR = Number((invRealizedINR * ratio).toFixed(2));
+        const unrealizedINR = Number((unrealizedUSD * invExRate).toFixed(2));
+        const totalINR = Number((realizedINR + unrealizedINR).toFixed(2));
+
+        return {
+          id: inv.id,
+          invoiceNo: inv.invoiceNo,
+          invoiceDate: inv.invoiceDate,
+          speciesHeadName: headNames.join(' / ') || 'Export Seafood',
+          weightKg: matchedWeight,
+          realizedUSD,
+          unrealizedUSD,
+          totalUSD,
+          realizedINR,
+          unrealizedINR,
+          totalINR,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+  }, [salesInvoices, species, speciesHeads, filters, selectedHeadId]);
+
+  const totalKg = useMemo(() => salesModuleRows.reduce((s, r) => s + r.weightKg, 0), [salesModuleRows]);
 
   const ledgerData = useMemo(() => {
-    const salesTotal = scopedSales.reduce((s, r) => s + (r.salesAmountINR || 0), 0);
+    const salesRealizedINR = salesModuleRows.reduce((s, r) => s + r.realizedINR, 0);
+    const salesRealizedUSD = salesModuleRows.reduce((s, r) => s + r.realizedUSD, 0);
+    const salesUnrealizedINR = salesModuleRows.reduce((s, r) => s + r.unrealizedINR, 0);
+    const salesUnrealizedUSD = salesModuleRows.reduce((s, r) => s + r.unrealizedUSD, 0);
+    const salesTotal = salesRealizedINR + salesUnrealizedINR;
+    const salesTotalUSD = salesRealizedUSD + salesUnrealizedUSD;
     const drawbackTotal = scopedSales.reduce((s, r) => s + (r.drawbackReceived || 0), 0);
     const rodtepTotal = scopedSales.reduce((s, r) => s + (r.rodtepReceived || 0), 0);
     const purchaseTotal = scopedPurchases.reduce((s, p) => s + (p.grossPurchaseValue ?? p.purchaseValue ?? 0), 0);
@@ -251,7 +368,9 @@ export const SpeciesLedgerView: React.FC = () => {
       totalInvoiceExp;
 
     const rows: LedgerLine[] = [
-      { id: 'sales', particulars: 'Sales', amount: salesTotal, drillType: 'sales' },
+      { id: 'sales_realized', particulars: 'Sales — Realized', amount: salesRealizedINR, usdAmount: salesRealizedUSD, drillType: 'sales_realized' },
+      { id: 'sales_unrealized', particulars: 'Sales — Unrealized', amount: salesUnrealizedINR, usdAmount: salesUnrealizedUSD, drillType: 'sales_unrealized' },
+      { id: 'sales', particulars: 'Total Sales (Realized + Unrealized)', amount: salesTotal, usdAmount: salesTotalUSD, isSubtotal: true, drillType: 'sales' },
       { id: 'drawback', particulars: 'Drawback', amount: drawbackTotal, drillType: 'drawback' },
       { id: 'rodtep', particulars: 'RoTDEP', amount: rodtepTotal, drillType: 'rodtep' },
       { id: 'closing', particulars: 'Closing Stock', amount: closingStock, drillType: 'closing_stock' },
@@ -273,8 +392,22 @@ export const SpeciesLedgerView: React.FC = () => {
       { id: 'profit', particulars: 'Profit/(Loss)', amount: profitLoss, isTotal: true },
     ];
 
-    return { rows, salesTotal, profitLoss, totalPurchaseSideExp, totalInvoiceExp, purchaseTotal, drawbackTotal, rodtepTotal };
-  }, [scopedSales, scopedPurchases, scopedExpenses, purchaseExpenseBuckets, closingStock, openingStock]);
+    return {
+      rows,
+      salesTotal,
+      salesTotalUSD,
+      salesRealizedINR,
+      salesRealizedUSD,
+      salesUnrealizedINR,
+      salesUnrealizedUSD,
+      profitLoss,
+      totalPurchaseSideExp,
+      totalInvoiceExp,
+      purchaseTotal,
+      drawbackTotal,
+      rodtepTotal,
+    };
+  }, [salesModuleRows, scopedSales, scopedPurchases, scopedExpenses, purchaseExpenseBuckets, closingStock, openingStock]);
 
   if (!permissions.canViewPerformanceLedger) {
     return (
@@ -306,9 +439,10 @@ export const SpeciesLedgerView: React.FC = () => {
   ];
 
   const handleExportPdf = () => {
-    const headers = ['Particulars', 'Amount (INR)', 'Per Kg (INR)', '% of Sales'];
+    const headers = ['Particulars', 'Amount (USD)', 'Amount (INR)', 'Per Kg (INR)', '% of Sales'];
     const rows = ledgerData.rows.map((r) => [
       r.particulars,
+      r.isDivider || r.usdAmount === undefined || r.usdAmount === null ? '' : formatUSD(r.usdAmount),
       r.isDivider || r.amount === null ? '' : formatINR(r.amount, true),
       r.isDivider || r.amount === null || totalKg <= 0 ? '' : formatINR(r.amount / totalKg, true),
       r.isDivider || r.amount === null || ledgerData.salesTotal <= 0
@@ -348,9 +482,15 @@ export const SpeciesLedgerView: React.FC = () => {
           </select>
         </div>
 
-        <div className="flex items-center gap-4 text-xs">
+        <div className="flex flex-wrap items-center gap-4 text-xs">
           <span className="text-ink-500">
             Shipped Qty: <strong className="text-ink-900">{totalKg.toLocaleString('en-IN', { maximumFractionDigits: 2 })} Kg</strong>
+          </span>
+          <span className="text-ink-500">
+            Sales (USD): <strong className="text-ink-900">{formatUSD(ledgerData.salesTotalUSD)}</strong>
+          </span>
+          <span className="text-ink-500">
+            Sales (INR): <strong className="text-ink-900">{formatINR(ledgerData.salesTotal, true)}</strong>
           </span>
           <span className={`font-bold flex items-center gap-1 ${ledgerData.profitLoss >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
             {ledgerData.profitLoss >= 0 ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
@@ -372,6 +512,7 @@ export const SpeciesLedgerView: React.FC = () => {
             <thead>
               <tr className="bg-gray-50 border-b border-gray-200 text-ink-700 font-bold">
                 <th className="px-4 py-2.5 text-left">Particulars</th>
+                <th className="px-4 py-2.5 text-right">Amount (USD)</th>
                 <th className="px-4 py-2.5 text-right">Amount (INR)</th>
                 <th className="px-4 py-2.5 text-right">Per Kg</th>
                 <th className="px-4 py-2.5 text-right">% of Sales</th>
@@ -382,7 +523,7 @@ export const SpeciesLedgerView: React.FC = () => {
                 if (row.isDivider) {
                   return (
                     <tr key={row.id} className="bg-gray-100">
-                      <td colSpan={4} className="px-4 py-1.5 font-extrabold text-ink-600 uppercase tracking-wider text-[11px]">
+                      <td colSpan={5} className="px-4 py-1.5 font-extrabold text-ink-600 uppercase tracking-wider text-[11px]">
                         {row.particulars}
                       </td>
                     </tr>
@@ -404,12 +545,17 @@ export const SpeciesLedgerView: React.FC = () => {
                         ? isLoss
                           ? 'bg-red-50/70 font-extrabold text-sm border-t-2 border-red-200'
                           : 'bg-emerald-50/70 font-extrabold text-sm border-t-2 border-emerald-200'
+                        : row.isSubtotal
+                        ? 'bg-sky-50/60 font-bold border-b border-sky-200'
                         : row.drillType
                         ? 'hover:bg-rose-50/40 cursor-pointer transition-colors'
                         : ''
                     }`}
                   >
                     <td className="px-4 py-2.5 font-semibold text-ink-900">{row.particulars}</td>
+                    <td className="px-4 py-2.5 text-right font-mono font-semibold text-ink-800">
+                      {row.usdAmount !== undefined && row.usdAmount !== null ? formatUSD(row.usdAmount) : '—'}
+                    </td>
                     <td
                       className={`px-4 py-2.5 text-right font-mono font-bold ${
                         isLoss
@@ -477,7 +623,58 @@ export const SpeciesLedgerView: React.FC = () => {
               </button>
             </div>
             <div className="p-5 overflow-y-auto text-xs">
-              {(drillLine.drillType === 'sales' || drillLine.drillType === 'drawback' || drillLine.drillType === 'rodtep') && (
+              {(drillLine.drillType === 'sales' || drillLine.drillType === 'sales_realized' || drillLine.drillType === 'sales_unrealized') && (
+                <table className="w-full border-collapse">
+                  <thead>
+                    <tr className="bg-gray-50 border-b text-ink-700">
+                      <th className="p-2 text-left">Inv No.</th>
+                      <th className="p-2 text-left">Date</th>
+                      <th className="p-2 text-left">Species Head</th>
+                      <th className="p-2 text-right">Kg</th>
+                      <th className="p-2 text-right">Amount (USD)</th>
+                      <th className="p-2 text-right">Amount (INR)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {salesModuleRows
+                      .filter((r) =>
+                        drillLine.drillType === 'sales_realized'
+                          ? r.realizedUSD > 0 || r.realizedINR > 0
+                          : drillLine.drillType === 'sales_unrealized'
+                          ? r.unrealizedUSD > 0 || r.unrealizedINR > 0
+                          : true
+                      )
+                      .map((r) => (
+                        <tr key={r.id}>
+                          <td className="p-2 font-mono font-bold text-rose-800">{r.invoiceNo}</td>
+                          <td className="p-2">{formatDDMMYYYY(r.invoiceDate)}</td>
+                          <td className="p-2">{r.speciesHeadName}</td>
+                          <td className="p-2 text-right">{r.weightKg.toFixed(2)}</td>
+                          <td className="p-2 text-right font-semibold">
+                            {formatUSD(
+                              drillLine.drillType === 'sales_realized'
+                                ? r.realizedUSD
+                                : drillLine.drillType === 'sales_unrealized'
+                                ? r.unrealizedUSD
+                                : r.totalUSD
+                            )}
+                          </td>
+                          <td className="p-2 text-right font-bold">
+                            {formatINR(
+                              drillLine.drillType === 'sales_realized'
+                                ? r.realizedINR
+                                : drillLine.drillType === 'sales_unrealized'
+                                ? r.unrealizedINR
+                                : r.totalINR
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              )}
+
+              {(drillLine.drillType === 'drawback' || drillLine.drillType === 'rodtep') && (
                 <table className="w-full border-collapse">
                   <thead>
                     <tr className="bg-gray-50 border-b text-ink-700">
