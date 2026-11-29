@@ -223,33 +223,43 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
         .map((id) => speciesHeads.find((h) => h.id === id)?.name.trim().toLowerCase())
         .filter(Boolean) as string[]
     );
-    const headProductIds = species
-      .filter(
-        (s) =>
-          (s.speciesHeadId && headIds.includes(s.speciesHeadId)) ||
-          (s.speciesHeadName && headNameSet.has(s.speciesHeadName.trim().toLowerCase()))
-      )
-      .map((s) => s.id);
+    const headProducts = species.filter(
+      (s) =>
+        (s.speciesHeadId && headIds.includes(s.speciesHeadId)) ||
+        (s.speciesHeadName && headNameSet.has(s.speciesHeadName.trim().toLowerCase()))
+    );
+    const headProductIds = headProducts.map((s) => s.id);
     if (headProductIds.length > 0 && doesLineMatchProduct(l, headProductIds)) {
       return true;
     }
 
-    // 2. Fallback inference by description, species name, or HSN
+    // 2. Fallback inference by description, species name, collapsed base name, or HSN
     const sp = speciesMap.get(l.speciesId);
-    const inferred = inferSpeciesHeadFromName(`${l.productDescription || ''} ${sp?.name || ''}`);
+    const lineHs = (l.hsCode || sp?.hsCode || '').trim();
+    const inferred = inferSpeciesHeadFromName(`${l.productDescription || ''} ${sp?.name || ''}`, lineHs);
     const spHeadId = sp?.speciesHeadId || inferred?.speciesHeadId;
     const spHeadName = (sp?.speciesHeadName || inferred?.speciesHeadName || '').toLowerCase();
     const spNameLower = (sp?.name || '').toLowerCase();
     const descLower = (l.productDescription || '').toLowerCase();
     const spNorm = spNameLower.replace(/[^a-z0-9]/g, '');
     const descNorm = descLower.replace(/[^a-z0-9]/g, '');
-    const lineHs = (l.hsCode || sp?.hsCode || '').trim();
+    const lineCollapsed = normalizeProductBaseName(descLower).replace(/\s+/g, '');
+
+    if (
+      lineCollapsed &&
+      headProducts.some((hp) => {
+        const hpCollapsed = normalizeProductBaseName(hp.name).replace(/\s+/g, '');
+        return Boolean(hpCollapsed) && (lineCollapsed === hpCollapsed || lineCollapsed.includes(hpCollapsed) || hpCollapsed.includes(lineCollapsed));
+      })
+    ) {
+      return true;
+    }
 
     return headIds.some((selectedHeadId) => {
       const headObj = speciesHeads.find((h) => h.id === selectedHeadId);
       const headNameLower = headObj ? headObj.name.toLowerCase() : '';
       const headNorm = headNameLower.replace(/[^a-z0-9]/g, '');
-      const hsRibbonfishMatch = selectedHeadId === 'sh-001' && !inferred && lineHs === '03038930';
+      const hsRibbonfishMatch = (selectedHeadId === 'sh-001' || headNameLower.includes('ribbon')) && lineHs === '03038930';
       return (
         spHeadId === selectedHeadId ||
         hsRibbonfishMatch ||
