@@ -7123,6 +7123,37 @@ test('FY 2026-27 Ribbonfish Species Head total weight equals exact 175610 kg acr
   assert.equal(ribbonfishWeightKg, 175610);
 });
 
+test('deduplicateSalesProductsWithInvoices removes Frozen Leather Jacket duplicates, keeps original prd-020, and remaps invoice lines', async () => {
+  const { deduplicateSalesProductsWithInvoices } = await import('../utils/productMatching.ts');
+
+  const verified = [
+    { id: 'prd-020', code: 'PRD-020', name: 'Frozen Leather Jacket', hsCode: '03038990', speciesHeadId: 'sh-007', speciesHeadName: 'Leather Jacket', active: true }
+  ];
+  const speciesList = [
+    ...verified,
+    { id: 'sp-dup-lj-1', code: 'FRO', name: 'Frozen Leather Jacket 100/200-S', hsCode: '03038990', speciesHeadId: 'sh-001', speciesHeadName: 'Ribbonfish', active: true },
+    { id: 'sp-dup-lj-2', code: 'FRO', name: 'FROZEN LEATHER JACKET FISH', hsCode: '03038990', active: true }
+  ];
+  const invoices = [
+    {
+      id: 'inv-5',
+      invoiceNo: 'RF/EXP/05/26-27',
+      lineItems: [
+        { id: 'l1', speciesId: 'sp-dup-lj-1', productDescription: 'Frozen Leather Jacket 100/200-S', weightKg: 2100 },
+        { id: 'l2', speciesId: 'sp-dup-lj-2', productDescription: 'FROZEN LEATHER JACKET FISH 300/500', weightKg: 5000 }
+      ]
+    }
+  ];
+
+  const res = deduplicateSalesProductsWithInvoices(speciesList, invoices, verified);
+  assert.equal(res.removedCount, 2);
+  assert.equal(res.species.length, 1);
+  assert.equal(res.species[0].id, 'prd-020');
+  assert.equal(res.remappedLinesCount, 2);
+  assert.equal(res.salesInvoices[0].lineItems[0].speciesId, 'prd-020');
+  assert.equal(res.salesInvoices[0].lineItems[1].speciesId, 'prd-020');
+});
+
 
 
 

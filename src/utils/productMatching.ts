@@ -1,15 +1,16 @@
 import type { SalesInvoice, Species } from '../types/index.ts';
+import { inferSpeciesHeadFromName } from '../data/speciesHeadsData.ts';
 
 /**
- * Strips trailing size/count tokens (e.g. "10/20", "3/6", "U/3", "200/300", "100/200 UP", "(6/10)")
+ * Strips trailing size/count tokens (e.g. "10/20", "3/6", "U/3", "200/300", "100/200-S", "100/200 UP", "(6/10)")
  * and normalizes punctuation/whitespace for product-name matching.
  */
 export function normalizeProductBaseName(name: string): string {
   return String(name || '')
     .toLowerCase()
     .replace(/\([^)]*\)/g, ' ')
+    .replace(/\b(?:u\/\d+|\d+\s*\/\s*\d+(?:\s*[-_]?\s*(?:up|[a-z]))?|\d+\s*up)\b/gi, ' ')
     .replace(/[-_]+/g, ' ')
-    .replace(/\b(?:u\/\d+|\d+\s*\/\s*\d+(?:\s*up)?|\d+\s*up)\b/gi, ' ')
     .replace(/\b(?:kgs?|gr|gms?)\b/gi, ' ')
     .replace(/[^a-z0-9\s]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -110,4 +111,114 @@ export function relinkSalesInvoiceLineSpecies(
   });
 
   return { salesInvoices: updated, relinkedCount };
+}
+
+function getProductDedupeKey(name: string): string {
+  let base = normalizeProductBaseName(name);
+  if (!base) return '';
+  // Normalize "frozen leather jacket fish" / "leather jacket" variants to canonical "frozen leather jacket"
+  if (base.includes('leather jacket') || base.includes('leatherjacket')) {
+    return 'frozen leather jacket';
+  }
+  return base;
+}
+
+/**
+ * Deduplicates commercial Sales Product Master entries (e.g. duplicate "Frozen Leather Jacket" variants),
+ * keeping canonical VERIFIED_SPECIES originals first, repairing any conflicting Species Head assignments,
+ * and remapping SalesInvoice lineItem.speciesId references from removed duplicates to the kept original.
+ */
+export function deduplicateSalesProductsWithInvoices(
+  speciesList: Species[],
+  salesInvoices: SalesInvoice[],
+  verifiedSpecies: Species[] = []
+): {
+  species: Species[];
+  salesInvoices: SalesInvoice[];
+  removedCount: number;
+  remappedLinesCount: number;
+  repairedHeadsCount: number;
+} {
+  if (!Array.isArray(speciesList) || speciesList.length === 0) {
+    return { species: [], salesInvoices: salesInvoices || [], removedCount: 0, remappedLinesCount: 0, repairedHeadsCount: 0 };
+  }
+
+  const verifiedIds = new Set(verifiedSpecies.map((v) => v.id));
+  const canonicalByKey = new Map<string, Species>();
+  const kept: Species[] = [];
+  const remapId = new Map<string, string>();
+  let removedCount = 0;
+  let repairedHeadsCount = 0;
+
+  // Process canonical verified species first so they always win as the original
+  const ordered = [
+    ...speciesList.filter((s) => verifiedIds.has(s.id)),
+    ...speciesList.filter((s) => !verifiedIds.has(s.id))
+  ];
+
+  for (const sp of ordered) {
+    const key = getProductDedupeKey(sp.name);
+    if (!key) {
+      kept.push(sp);
+      continue;
+    }
+
+    const existing = canonicalByKey.get(key);
+    if (existing) {
+      if (sp.id !== existing.id) {
+        remapId.set(sp.id, existing.id);
+        removedCount++;
+      }
+      continue;
+    }
+
+    // Repair conflicting canonical Species Head if needed (e.g. Leather Jacket assigned to Ribbonfish)
+    const inferred = inferSpeciesHeadFromName(`${sp.name || ''} ${sp.rawSpeciesName || ''}`, sp.hsCode);
+    let finalSp = sp;
+    if (inferred && sp.speciesHeadId && sp.speciesHeadId !== inferred.speciesHeadId) {
+      finalSp = {
+        ...sp,
+        speciesHeadId: inferred.speciesHeadId,
+        speciesHeadName: inferred.speciesHeadName
+      };
+      repairedHeadsCount++;
+    } else if (inferred && !sp.speciesHeadId) {
+      finalSp = {
+        ...sp,
+        speciesHeadId: inferred.speciesHeadId,
+        speciesHeadName: inferred.speciesHeadName
+      };
+      repairedHeadsCount++;
+    }
+
+    canonicalByKey.set(key, finalSp);
+    kept.push(finalSp);
+  }
+
+  let remappedLinesCount = 0;
+  const updatedInvoices =
+    remapId.size > 0 && Array.isArray(salesInvoices)
+      ? salesInvoices.map((inv) => {
+          if (!Array.isArray(inv.lineItems) || inv.lineItems.length === 0) return inv;
+          let invChanged = false;
+          const nextLines = inv.lineItems.map((line) => {
+            const targetId = line.speciesId ? remapId.get(line.speciesId) : undefined;
+            if (targetId && targetId !== line.speciesId) {
+              invChanged = true;
+              remappedLinesCount++;
+              return { ...line, speciesId: targetId };
+            }
+            return line;
+          });
+          return invChanged ? { ...inv, lineItems: nextLines } : inv;
+        })
+      : salesInvoices || [];
+
+  return {
+    species: kept,
+    salesInvoices: updatedInvoices,
+    removedCount,
+    remappedLinesCount,
+    repairedHeadsCount
+  };
 }

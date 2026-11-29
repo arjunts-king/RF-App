@@ -36,7 +36,10 @@ import {
   InventoryCalculationResult
 } from '../types';
 import { normalizePortKey, deduplicatePortsWithInvoices, restoreMissingPorts } from '../utils/portDeduplication';
-import { relinkSalesInvoiceLineSpecies } from '../utils/productMatching';
+import {
+  relinkSalesInvoiceLineSpecies,
+  deduplicateSalesProductsWithInvoices
+} from '../utils/productMatching';
 import {
   getDbPrefixForFinancialYear,
   mergeFinancialYearRecords,
@@ -569,7 +572,12 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
       };
     });
 
-    const result = [...canonicalProducts, ...customProducts];
+    const dedupedInit = deduplicateSalesProductsWithInvoices(
+      [...canonicalProducts, ...customProducts],
+      [],
+      VERIFIED_SPECIES
+    );
+    const result = dedupedInit.species;
     if (!isConsolidated) safeSet(`${DB_PREFIX}species`, result);
     return result;
   });
@@ -1372,7 +1380,19 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
         changedPorts = restored.restoredCount > 0;
         changedInvoices = restored.relinkedInvoices > 0;
       }
-      const relinkedLines = relinkSalesInvoiceLineSpecies(workingInvoices, species);
+      const dedupedProducts = deduplicateSalesProductsWithInvoices(species, workingInvoices, VERIFIED_SPECIES);
+      let workingSpecies = species;
+      if (dedupedProducts.removedCount > 0 || dedupedProducts.repairedHeadsCount > 0) {
+        workingSpecies = dedupedProducts.species;
+        mutatedKeysRef.current.add('species');
+        setSpecies(workingSpecies);
+        persistSafeSet(`${DB_PREFIX}species`, workingSpecies);
+      }
+      if (dedupedProducts.remappedLinesCount > 0) {
+        workingInvoices = dedupedProducts.salesInvoices;
+        changedInvoices = true;
+      }
+      const relinkedLines = relinkSalesInvoiceLineSpecies(workingInvoices, workingSpecies);
       if (relinkedLines.relinkedCount > 0) {
         workingInvoices = relinkedLines.salesInvoices;
         changedInvoices = true;
