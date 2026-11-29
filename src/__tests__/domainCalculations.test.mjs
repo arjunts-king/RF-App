@@ -7080,6 +7080,23 @@ test('Mixed-product invoice scoping in Performance reports isolates product quan
   assert.equal(getScopedExpenseEntryAmount(mixedExp, ['sh-003']), 80000);
 });
 
+test('resolveSpeciesHead classifies Deepsea Shrimp and Poovalan Shrimp accurately without misrouting to Vannamei', async () => {
+  const { resolveSpeciesHead } = await import('../utils/performanceHelpers.ts');
+  const { INITIAL_SPECIES_HEADS } = await import('../data/speciesHeadsData.ts');
+
+  const deepsea = resolveSpeciesHead('', 'Frozen Deepsea PUD Shrimp 100/200', [], INITIAL_SPECIES_HEADS);
+  assert.equal(deepsea.headId, 'sh-008');
+  assert.equal(deepsea.headName, 'Deepsea Shrimp');
+
+  const poovalan = resolveSpeciesHead('', 'FROZEN PUD POOVALAN SHRIMPS 200/300', [], INITIAL_SPECIES_HEADS);
+  assert.equal(poovalan.headId, 'sh-006');
+  assert.equal(poovalan.headName, 'Poovalan Shrimp');
+
+  const vannamei = resolveSpeciesHead('', 'Frozen PVPD Vannamei Shrimps 61/70', [], INITIAL_SPECIES_HEADS);
+  assert.equal(vannamei.headId, 'sh-003');
+  assert.equal(vannamei.headName, 'Vannamei Shrimp');
+});
+
 
 
 

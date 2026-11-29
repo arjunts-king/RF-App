@@ -59,20 +59,22 @@ export function resolveSpeciesHead(
       }
     }
 
-    // Biological / commercial keyword matching
+    // Biological / commercial keyword matching (specific shrimp varieties MUST precede generic shrimp/vannamei)
     const keywordRules: { keywords: string[]; headMatch: string[] }[] = [
-      { keywords: ['vannamei', 'vanamei', 'litopenaeus', 'pvpd', 'hlso', 'shrimp', 'prawn'], headMatch: ['vannamei', 'shrimp', 'prawn'] },
+      { keywords: ['deepsea', 'deep sea', 'aristeus', 'solenocera'], headMatch: ['deepsea', 'deep sea'] },
+      { keywords: ['poovalan', 'metapenaeus', 'karikkadi'], headMatch: ['poovalan'] },
+      { keywords: ['vannamei', 'vanamei', 'litopenaeus', 'white shrimp'], headMatch: ['vannamei'] },
       { keywords: ['mackerel', 'mackrel', 'kanagurta'], headMatch: ['mackerel'] },
-      { keywords: ['ribbon', 'savala', 'hairtail'], headMatch: ['ribbon'] },
-      { keywords: ['squid', 'loligo', 'duvaucelii'], headMatch: ['squid'] },
+      { keywords: ['ribbon', 'ribbion', 'ribon', 'savala', 'hairtail', 'trichiurus', 'lepturacanthus'], headMatch: ['ribbon'] },
+      { keywords: ['squid', 'loligo', 'duvaucelii', 'calamari'], headMatch: ['squid'] },
       { keywords: ['octopus', 'vulgaris'], headMatch: ['octopus'] },
-      { keywords: ['cuttlefish', 'sepia'], headMatch: ['cuttlefish'] },
+      { keywords: ['cuttlefish', 'cuttle fish', 'sepia'], headMatch: ['cuttlefish'] },
       { keywords: ['tuna', 'yellowfin', 'skipjack'], headMatch: ['tuna'] },
-      { keywords: ['leather jacket'], headMatch: ['leather jacket'] },
-      { keywords: ['poovalan'], headMatch: ['poovalan'] },
+      { keywords: ['leather jacket', 'leatherjacket'], headMatch: ['leather jacket'] },
       { keywords: ['croaker'], headMatch: ['croaker'] },
       { keywords: ['seer', 'kingfish'], headMatch: ['seer', 'king'] },
       { keywords: ['pomfret'], headMatch: ['pomfret'] },
+      { keywords: ['pvpd', 'hlso', 'shrimp', 'prawn'], headMatch: ['vannamei', 'shrimp', 'prawn'] },
     ];
 
     for (const rule of keywordRules) {
