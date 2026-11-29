@@ -2,10 +2,11 @@ import React, { createContext, useContext, useState, ReactNode } from 'react';
 import {
   ACTIVE_FY_STORAGE_KEY,
   getDbPrefixForFinancialYear,
+  mergeFinancialYearRecords,
   type FinancialYearWindow
 } from '../utils/financialYear';
 
-export { getDbPrefixForFinancialYear, type FinancialYearWindow };
+export { getDbPrefixForFinancialYear, mergeFinancialYearRecords, type FinancialYearWindow };
 
 interface FinancialYearContextType {
   activeFinancialYear: FinancialYearWindow;
@@ -18,7 +19,10 @@ export const FinancialYearProvider: React.FC<{ children: ReactNode }> = ({ child
   const [activeFinancialYear, setActiveFinancialYearState] = useState<FinancialYearWindow>(() => {
     try {
       const saved = localStorage.getItem(ACTIVE_FY_STORAGE_KEY);
-      return saved === '2025-26' ? '2025-26' : '2026-27';
+      if (saved === '2025-26' || saved === 'consolidated' || saved === '2026-27') {
+        return saved;
+      }
+      return '2026-27';
     } catch {
       return '2026-27';
     }

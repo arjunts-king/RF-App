@@ -181,12 +181,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <div className="flex items-center gap-2 flex-wrap">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-rose-100/80 text-rose-800 border border-rose-200">
                 <span className="w-2 h-2 rounded-full bg-rose-600 animate-pulse" />
-                FY {activeFinancialYear} Window
+                {activeFinancialYear === 'consolidated'
+                  ? 'Consolidated (2025-26 + 2026-27) Window'
+                  : `FY ${activeFinancialYear} Window`}
               </span>
 
               {/* Financial Year Window Switcher */}
               <div className="inline-flex items-center p-0.5 rounded-full bg-white border border-gray-200 shadow-2xs">
-                {(['2025-26', '2026-27'] as FinancialYearWindow[]).map((fy) => {
+                {(['2025-26', '2026-27', 'consolidated'] as FinancialYearWindow[]).map((fy) => {
                   const isActive = activeFinancialYear === fy;
                   return (
                     <button
@@ -199,7 +201,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                           : 'text-ink-600 hover:text-rose-700 hover:bg-rose-50/60'
                       }`}
                     >
-                      FY {fy}
+                      {fy === 'consolidated' ? 'Consolidated (25-27)' : `FY ${fy}`}
                     </button>
                   );
                 })}

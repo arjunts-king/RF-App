@@ -37,7 +37,11 @@ import {
 } from '../types';
 import { normalizePortKey, deduplicatePortsWithInvoices, restoreMissingPorts } from '../utils/portDeduplication';
 import { relinkSalesInvoiceLineSpecies } from '../utils/productMatching';
-import { getDbPrefixForFinancialYear, type FinancialYearWindow } from './FinancialYearContext';
+import {
+  getDbPrefixForFinancialYear,
+  mergeFinancialYearRecords,
+  type FinancialYearWindow
+} from './FinancialYearContext';
 import {
   DEFAULT_BUSINESS_SETTINGS,
   INITIAL_SUPPLIERS,
@@ -402,9 +406,36 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
   const { currentUser, permissions } = useAuth();
   const { showToast } = useToast();
 
-  // Isolated storage prefix per Financial Year Window ('seafood_v2_' for 2026-27, 'seafood_fy2526_' for 2025-26)
+  // Isolated storage prefix per Financial Year Window ('seafood_v2_' for 2026-27, 'seafood_fy2526_' for 2025-26, 'seafood_consolidated_' for merged view)
   const isPreviousFy = financialYear === '2025-26';
+  const isConsolidated = financialYear === 'consolidated';
   const DB_PREFIX = getDbPrefixForFinancialYear(financialYear);
+  const persistSafeSet = (key: string, value: unknown) => {
+    if (!isConsolidated) safeSet(key, value);
+  };
+  const readStorageList = <T,>(key: string, fallback: T[]): T[] => {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return fallback;
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : fallback;
+    } catch {
+      return fallback;
+    }
+  };
+  const readFyOrMergedList = <T extends { id?: string }>(
+    suffix: string,
+    fallback2627: T[],
+    fallback2526: T[] = [],
+    namespaceCollisions = true
+  ): T[] => {
+    if (isConsolidated) {
+      const list2526 = readStorageList<T>(`seafood_fy2526_${suffix}`, fallback2526);
+      const list2627 = readStorageList<T>(`seafood_v2_${suffix}`, fallback2627);
+      return mergeFinancialYearRecords(list2526, list2627, namespaceCollisions);
+    }
+    return readStorageList<T>(`${DB_PREFIX}${suffix}`, isPreviousFy ? fallback2526 : fallback2627);
+  };
   const SALES_DATASET_VERSION = 'v74_authentic_commercial_species_heads_v11';
   const PURCHASE_DATASET_VERSION = 'v29_purchase_species_isolated_v1';
 
@@ -427,9 +458,9 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
     );
   };
 
-  // Synchronize clean slate purge for purchase module
+  // Synchronize clean slate purge for purchase module (never run in consolidated read/merge mode)
   const currentPurchaseVersion = localStorage.getItem(`${DB_PREFIX}purchase_dataset_version`);
-  if (currentPurchaseVersion !== PURCHASE_DATASET_VERSION) {
+  if (!isConsolidated && currentPurchaseVersion !== PURCHASE_DATASET_VERSION) {
     safeSet(`${DB_PREFIX}purchase_dataset_version`, PURCHASE_DATASET_VERSION);
     safeSet(`${DB_PREFIX}purchases`, []);
     safeSet(`${DB_PREFIX}payments`, []);
@@ -445,6 +476,11 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
   }
 
   const [businessSettings, setBusinessSettings] = useState<BusinessSettings>(() => {
+    if (isConsolidated) {
+      const saved2627 = localStorage.getItem('seafood_v2_settings');
+      const base = saved2627 ? JSON.parse(saved2627) : DEFAULT_BUSINESS_SETTINGS;
+      return { ...base, financialYear: 'FY 2025-27 (Consolidated)' };
+    }
     const saved = localStorage.getItem(`${DB_PREFIX}settings`);
     if (saved) return JSON.parse(saved);
     return isPreviousFy
@@ -453,6 +489,7 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
   });
 
   const [suppliers, setSuppliers] = useState<Supplier[]>(() => {
+    if (isConsolidated) return readFyOrMergedList('suppliers', INITIAL_SUPPLIERS, []);
     if (currentPurchaseVersion !== PURCHASE_DATASET_VERSION) return [];
     const saved = localStorage.getItem(`${DB_PREFIX}suppliers`);
     return saved ? JSON.parse(saved) : INITIAL_SUPPLIERS;
@@ -460,31 +497,31 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
 
   // Dedicated Purchase Species State (strictly raw seafood varieties for procurement, 0 sales products)
   const [purchaseSpecies, setPurchaseSpecies] = useState<Species[]>(() => {
-    const saved = localStorage.getItem(`${DB_PREFIX}purchase_species`);
-    const parsed: Species[] = saved ? JSON.parse(saved) : [];
+    const parsed: Species[] = isConsolidated
+      ? readFyOrMergedList('purchase_species', [], [], false)
+      : readStorageList<Species>(`${DB_PREFIX}purchase_species`, []);
 
     // Automatically recover any procurement species that were mistakenly imported into species
     try {
-      const salesSaved = localStorage.getItem(`${DB_PREFIX}species`);
-      if (salesSaved) {
-        const salesParsed: Species[] = JSON.parse(salesSaved);
-        if (Array.isArray(salesParsed)) {
-          const names = new Set(parsed.map((p) => p.name.trim().toLowerCase()));
-          salesParsed.forEach((sp) => {
-            if (!isSalesExportProduct(sp) && !names.has(sp.name.trim().toLowerCase())) {
-              parsed.push({
-                id: sp.id.startsWith('spe-pur-') ? sp.id : `spe-pur-${sp.id}`,
-                code: sp.code || `SPE-${String(parsed.length + 1).padStart(3, '0')}`,
-                name: sp.name,
-                rawSpeciesName: sp.name,
-                scientificName: sp.scientificName || '',
-                category: sp.category || 'Fish',
-                active: sp.active !== undefined ? sp.active : true
-              });
-              names.add(sp.name.trim().toLowerCase());
-            }
-          });
-        }
+      const salesParsed = isConsolidated
+        ? readFyOrMergedList<Species>('species', [], [], false)
+        : readStorageList<Species>(`${DB_PREFIX}species`, []);
+      if (Array.isArray(salesParsed)) {
+        const names = new Set(parsed.map((p) => p.name.trim().toLowerCase()));
+        salesParsed.forEach((sp) => {
+          if (!isSalesExportProduct(sp) && !names.has(sp.name.trim().toLowerCase())) {
+            parsed.push({
+              id: sp.id.startsWith('spe-pur-') ? sp.id : `spe-pur-${sp.id}`,
+              code: sp.code || `SPE-${String(parsed.length + 1).padStart(3, '0')}`,
+              name: sp.name,
+              rawSpeciesName: sp.name,
+              scientificName: sp.scientificName || '',
+              category: sp.category || 'Fish',
+              active: sp.active !== undefined ? sp.active : true
+            });
+            names.add(sp.name.trim().toLowerCase());
+          }
+        });
       }
     } catch {}
 
@@ -498,13 +535,14 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
     });
 
     const filtered = parsed.filter((sp) => !isSalesExportProduct(sp));
-    safeSet(`${DB_PREFIX}purchase_species`, filtered);
+    persistSafeSet(`${DB_PREFIX}purchase_species`, filtered);
     return filtered;
   });
 
   const [species, setSpecies] = useState<Species[]>(() => {
-    const saved = localStorage.getItem(`${DB_PREFIX}species`);
-    const list: Species[] = saved ? JSON.parse(saved) : INITIAL_SPECIES;
+    const list: Species[] = isConsolidated
+      ? readFyOrMergedList('species', INITIAL_SPECIES, INITIAL_SPECIES, false)
+      : readStorageList<Species>(`${DB_PREFIX}species`, INITIAL_SPECIES);
 
     // STRICT MODULE ISOLATION & DEDUPLICATION: Keep ONLY unique commercial export products
     const salesOnlyList = list.filter((sp) => isSalesExportProduct(sp));
@@ -532,44 +570,50 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
     });
 
     const result = [...canonicalProducts, ...customProducts];
-    safeSet(`${DB_PREFIX}species`, result);
+    if (!isConsolidated) safeSet(`${DB_PREFIX}species`, result);
     return result;
   });
 
   const [grades, setGrades] = useState<Grade[]>(() => {
+    if (isConsolidated) return readFyOrMergedList('grades', INITIAL_GRADES, [], false);
     if (currentPurchaseVersion !== PURCHASE_DATASET_VERSION) return [];
     const saved = localStorage.getItem(`${DB_PREFIX}grades`);
     return saved ? JSON.parse(saved) : INITIAL_GRADES;
   });
 
   const [sizes, setSizes] = useState<Size[]>(() => {
+    if (isConsolidated) return readFyOrMergedList('sizes', INITIAL_SIZES, [], false);
     if (currentPurchaseVersion !== PURCHASE_DATASET_VERSION) return [];
     const saved = localStorage.getItem(`${DB_PREFIX}sizes`);
     return saved ? JSON.parse(saved) : INITIAL_SIZES;
   });
 
   const [counts, setCounts] = useState<Count[]>(() => {
+    if (isConsolidated) return readFyOrMergedList('counts', INITIAL_COUNTS, [], false);
     if (currentPurchaseVersion !== PURCHASE_DATASET_VERSION) return [];
     const saved = localStorage.getItem(`${DB_PREFIX}counts`);
     return saved ? JSON.parse(saved) : INITIAL_COUNTS;
   });
 
   const [locations, setLocations] = useState<PurchaseLocation[]>(() => {
+    if (isConsolidated) return readFyOrMergedList('locations', INITIAL_LOCATIONS, [], false);
     if (currentPurchaseVersion !== PURCHASE_DATASET_VERSION) return [];
     const saved = localStorage.getItem(`${DB_PREFIX}locations`);
     return saved ? JSON.parse(saved) : INITIAL_LOCATIONS;
   });
 
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>(() => {
+    if (isConsolidated) return readFyOrMergedList('bank_accounts', INITIAL_BANK_ACCOUNTS, [], false);
     if (currentPurchaseVersion !== PURCHASE_DATASET_VERSION) return [];
     const saved = localStorage.getItem(`${DB_PREFIX}bank_accounts`);
     return saved ? JSON.parse(saved) : INITIAL_BANK_ACCOUNTS;
   });
 
   const [expenseTypes, setExpenseTypes] = useState<ExpenseType[]>(() => {
-    if (currentPurchaseVersion !== PURCHASE_DATASET_VERSION) return [];
-    const saved = localStorage.getItem(`${DB_PREFIX}expense_types`);
-    let list: ExpenseType[] = saved ? JSON.parse(saved) : INITIAL_EXPENSE_TYPES;
+    if (!isConsolidated && currentPurchaseVersion !== PURCHASE_DATASET_VERSION) return [];
+    let list: ExpenseType[] = isConsolidated
+      ? readFyOrMergedList('expense_types', INITIAL_EXPENSE_TYPES, [], false)
+      : readStorageList<ExpenseType>(`${DB_PREFIX}expense_types`, INITIAL_EXPENSE_TYPES);
     if (list && list.length > 0) {
       // Deduplicate expense types by normalized clean name, keeping canonical primary
       const seen = new Set<string>();
@@ -589,9 +633,10 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
   });
 
   const [purchases, setPurchases] = useState<Purchase[]>(() => {
-    if (currentPurchaseVersion !== PURCHASE_DATASET_VERSION) return [];
-    const saved = localStorage.getItem(`${DB_PREFIX}purchases`);
-    let list: Purchase[] = saved ? JSON.parse(saved) : INITIAL_PURCHASES;
+    if (!isConsolidated && currentPurchaseVersion !== PURCHASE_DATASET_VERSION) return [];
+    let list: Purchase[] = isConsolidated
+      ? readFyOrMergedList('purchases', INITIAL_PURCHASES, [])
+      : readStorageList<Purchase>(`${DB_PREFIX}purchases`, INITIAL_PURCHASES);
     if (list && list.length > 0) {
       list = list.map((p) => {
         // Sanitize legacy bug where batchNo was conflated with yieldBatchNo and triggered erroneous batch expense allocation
@@ -693,30 +738,36 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
   });
 
   const [payments, setPayments] = useState<PaymentRecord[]>(() => {
+    if (isConsolidated) return readFyOrMergedList('payments', INITIAL_PAYMENTS, []);
     if (currentPurchaseVersion !== PURCHASE_DATASET_VERSION) return [];
     const saved = localStorage.getItem(`${DB_PREFIX}payments`);
     return saved ? JSON.parse(saved) : INITIAL_PAYMENTS;
   });
 
   const [purchaseReturns, setPurchaseReturns] = useState<PurchaseReturn[]>(() => {
+    if (isConsolidated) return readFyOrMergedList('purchase_returns', INITIAL_PURCHASE_RETURNS, []);
     if (currentPurchaseVersion !== PURCHASE_DATASET_VERSION) return [];
     const saved = localStorage.getItem(`${DB_PREFIX}purchase_returns`);
     return saved ? JSON.parse(saved) : INITIAL_PURCHASE_RETURNS;
   });
 
   const [slabTypes, setSlabTypes] = useState<SlabType[]>(() => {
+    if (isConsolidated) return readFyOrMergedList('slab_types', INITIAL_SLAB_TYPES, INITIAL_SLAB_TYPES, false);
     const saved = localStorage.getItem(`${DB_PREFIX}slab_types`);
     return saved ? JSON.parse(saved) : INITIAL_SLAB_TYPES;
   });
 
   const [customers, setCustomers] = useState<Customer[]>(() => {
-    const currentVersion = localStorage.getItem(`${DB_PREFIX}sales_dataset_version`);
-    if (currentVersion !== SALES_DATASET_VERSION) {
-      safeSet(`${DB_PREFIX}customers`, VERIFIED_CUSTOMERS);
-      return VERIFIED_CUSTOMERS;
+    if (!isConsolidated) {
+      const currentVersion = localStorage.getItem(`${DB_PREFIX}sales_dataset_version`);
+      if (currentVersion !== SALES_DATASET_VERSION) {
+        safeSet(`${DB_PREFIX}customers`, VERIFIED_CUSTOMERS);
+        return VERIFIED_CUSTOMERS;
+      }
     }
-    const saved = localStorage.getItem(`${DB_PREFIX}customers`);
-    const rawList: Customer[] = saved ? JSON.parse(saved) : VERIFIED_CUSTOMERS;
+    const rawList: Customer[] = isConsolidated
+      ? readFyOrMergedList('customers', VERIFIED_CUSTOMERS, VERIFIED_CUSTOMERS, false)
+      : readStorageList<Customer>(`${DB_PREFIX}customers`, VERIFIED_CUSTOMERS);
     const existingNames = new Set(rawList.map((c) => c.name.trim().toLowerCase()));
     const missing = VERIFIED_CUSTOMERS.filter((c) => !existingNames.has(c.name.trim().toLowerCase()));
     const merged = [...rawList, ...missing];
@@ -736,18 +787,21 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
         isGstExempt: c.isGstExempt !== undefined ? c.isGstExempt : true
       };
     });
-    safeSet(`${DB_PREFIX}customers`, result);
+    persistSafeSet(`${DB_PREFIX}customers`, result);
     return result;
   });
 
   const [ports, setPorts] = useState<PortMaster[]>(() => {
-    const currentVersion = localStorage.getItem(`${DB_PREFIX}sales_dataset_version`);
-    if (currentVersion !== SALES_DATASET_VERSION) {
-      safeSet(`${DB_PREFIX}ports`, VERIFIED_PORTS);
-      return VERIFIED_PORTS;
+    if (!isConsolidated) {
+      const currentVersion = localStorage.getItem(`${DB_PREFIX}sales_dataset_version`);
+      if (currentVersion !== SALES_DATASET_VERSION) {
+        safeSet(`${DB_PREFIX}ports`, VERIFIED_PORTS);
+        return VERIFIED_PORTS;
+      }
     }
-    const saved = localStorage.getItem(`${DB_PREFIX}ports`);
-    const list: PortMaster[] = saved ? JSON.parse(saved) : VERIFIED_PORTS;
+    const list: PortMaster[] = isConsolidated
+      ? readFyOrMergedList('ports', VERIFIED_PORTS, VERIFIED_PORTS, false)
+      : readStorageList<PortMaster>(`${DB_PREFIX}ports`, VERIFIED_PORTS);
     const existingKeys = new Set(list.map((p) => normalizePortKey(p.name)).filter(Boolean));
     const missing = VERIFIED_PORTS.filter((p) => !existingKeys.has(normalizePortKey(p.name)));
     return [...list, ...missing];
@@ -755,73 +809,59 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
 
   // Dedicated Species Head Master for Sales Module (Grouping export products into common heads)
   const [speciesHeads, setSpeciesHeads] = useState<SpeciesHead[]>(() => {
-    const saved = localStorage.getItem(`${DB_PREFIX}species_heads`);
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const existingNames = new Set(parsed.map((p: SpeciesHead) => p.name.trim().toLowerCase()));
-          const missing = INITIAL_SPECIES_HEADS.filter((v) => !existingNames.has(v.name.trim().toLowerCase()));
-          return [...parsed, ...missing];
-        }
-      } catch (e) {
-        console.error('Failed to parse species heads from storage:', e);
-      }
+    const parsed = isConsolidated
+      ? readFyOrMergedList('species_heads', INITIAL_SPECIES_HEADS, INITIAL_SPECIES_HEADS, false)
+      : readStorageList<SpeciesHead>(`${DB_PREFIX}species_heads`, []);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      const existingNames = new Set(parsed.map((p: SpeciesHead) => p.name.trim().toLowerCase()));
+      const missing = INITIAL_SPECIES_HEADS.filter((v) => !existingNames.has(v.name.trim().toLowerCase()));
+      return [...parsed, ...missing];
     }
-    safeSet(`${DB_PREFIX}species_heads`, INITIAL_SPECIES_HEADS);
+    persistSafeSet(`${DB_PREFIX}species_heads`, INITIAL_SPECIES_HEADS);
     return INITIAL_SPECIES_HEADS;
   });
 
   // Distinct Commercial Grade / Size Master for Sales (Separate from Purchase Sizes)
   const [salesSizes, setSalesSizes] = useState<Size[]>(() => {
-    const saved = localStorage.getItem(`${DB_PREFIX}sales_sizes`);
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      } catch (e) {
-        console.error('Failed to parse sales sizes from storage:', e);
-      }
+    const parsed = isConsolidated
+      ? readFyOrMergedList('sales_sizes', VERIFIED_SIZES, VERIFIED_SIZES, false)
+      : readStorageList<Size>(`${DB_PREFIX}sales_sizes`, []);
+    if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    const purchaseSaved = readStorageList<Size>(`${DB_PREFIX}sizes`, []);
+    if (purchaseSaved.length > 0) {
+      persistSafeSet(`${DB_PREFIX}sales_sizes`, purchaseSaved);
+      return purchaseSaved;
     }
-    // Fallback: bring all sizes from purchase size master as default initial sales sizes
-    const purchaseSaved = localStorage.getItem(`${DB_PREFIX}sizes`);
-    if (purchaseSaved) {
-      try {
-        const parsed = JSON.parse(purchaseSaved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          safeSet(`${DB_PREFIX}sales_sizes`, parsed);
-          return parsed;
-        }
-      } catch (e) {
-        console.error('Failed to parse purchase sizes for sales fallback:', e);
-      }
-    }
-    safeSet(`${DB_PREFIX}sales_sizes`, VERIFIED_SIZES);
+    persistSafeSet(`${DB_PREFIX}sales_sizes`, VERIFIED_SIZES);
     return VERIFIED_SIZES;
   });
 
   const [processingEntries, setProcessingEntries] = useState<DailyProcessingEntry[]>(() => {
+    if (isConsolidated) return readFyOrMergedList('processing_entries', INITIAL_PROCESSING_ENTRIES, []);
     const saved = localStorage.getItem(`${DB_PREFIX}processing_entries`);
     return saved ? JSON.parse(saved) : (isPreviousFy ? [] : INITIAL_PROCESSING_ENTRIES);
   });
 
   const [salesInvoices, setSalesInvoices] = useState<SalesInvoice[]>(() => {
-    const currentVersion = localStorage.getItem(`${DB_PREFIX}sales_dataset_version`);
+    if (!isConsolidated) {
+      const currentVersion = localStorage.getItem(`${DB_PREFIX}sales_dataset_version`);
 
-    // Force-sync to pure 71 uploaded export invoices for FY 2026-27; start clean empty for FY 2025-26
-    if (currentVersion !== SALES_DATASET_VERSION) {
-      safeSet(`${DB_PREFIX}sales_dataset_version`, SALES_DATASET_VERSION);
-      if (isPreviousFy) {
-        safeSet(`${DB_PREFIX}sales_invoices`, []);
-        return [];
+      // Force-sync to pure 71 uploaded export invoices for FY 2026-27; start clean empty for FY 2025-26
+      if (currentVersion !== SALES_DATASET_VERSION) {
+        safeSet(`${DB_PREFIX}sales_dataset_version`, SALES_DATASET_VERSION);
+        if (isPreviousFy) {
+          safeSet(`${DB_PREFIX}sales_invoices`, []);
+          return [];
+        }
+        const sortedVerified = sortSalesInvoicesByNumber(VERIFIED_SALES_INVOICES);
+        safeSet(`${DB_PREFIX}sales_invoices`, sortedVerified);
+        return sortedVerified;
       }
-      const sortedVerified = sortSalesInvoicesByNumber(VERIFIED_SALES_INVOICES);
-      safeSet(`${DB_PREFIX}sales_invoices`, sortedVerified);
-      return sortedVerified;
     }
 
-    const saved = localStorage.getItem(`${DB_PREFIX}sales_invoices`);
-    let list: SalesInvoice[] = saved ? JSON.parse(saved) : (isPreviousFy ? [] : VERIFIED_SALES_INVOICES);
+    let list: SalesInvoice[] = isConsolidated
+      ? readFyOrMergedList('sales_invoices', VERIFIED_SALES_INVOICES, [])
+      : readStorageList<SalesInvoice>(`${DB_PREFIX}sales_invoices`, isPreviousFy ? [] : VERIFIED_SALES_INVOICES);
 
     // Filter out domestic job work or external non-uploaded records (e.g. GWE-001)
     list = list.filter((inv) => inv.invoiceNo !== 'GWE-001');
@@ -1055,41 +1095,49 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
   });
 
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(() => {
+    if (isConsolidated) return readFyOrMergedList('audit_logs', INITIAL_AUDIT_LOGS, []);
     const saved = localStorage.getItem(`${DB_PREFIX}audit_logs`);
     return saved ? JSON.parse(saved) : (isPreviousFy ? [] : INITIAL_AUDIT_LOGS);
   });
 
   const [offlineQueue, setOfflineQueue] = useState<Purchase[]>(() => {
+    if (isConsolidated) return [];
     const saved = localStorage.getItem(`${DB_PREFIX}offline_queue`);
     return saved ? JSON.parse(saved) : [];
   });
 
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>(() => {
+    if (isConsolidated) return readFyOrMergedList('inventory_items', INITIAL_INVENTORY_ITEMS, INITIAL_INVENTORY_ITEMS, false);
     const saved = localStorage.getItem(`${DB_PREFIX}inventory_items`);
     return saved ? JSON.parse(saved) : INITIAL_INVENTORY_ITEMS;
   });
 
   const [inventoryMappings, setInventoryMappings] = useState<InventoryItemMapping[]>(() => {
+    if (isConsolidated) return readFyOrMergedList('inventory_mappings', INITIAL_INVENTORY_MAPPINGS, INITIAL_INVENTORY_MAPPINGS, false);
     const saved = localStorage.getItem(`${DB_PREFIX}inventory_mappings`);
     return saved ? JSON.parse(saved) : INITIAL_INVENTORY_MAPPINGS;
   });
 
   const [openingStocks, setOpeningStocks] = useState<OpeningStock[]>(() => {
+    if (isConsolidated) return readFyOrMergedList('opening_stocks', INITIAL_OPENING_STOCKS, INITIAL_OPENING_STOCKS, false);
     const saved = localStorage.getItem(`${DB_PREFIX}opening_stocks`);
     return saved ? JSON.parse(saved) : INITIAL_OPENING_STOCKS;
   });
 
   const [stockAdjustments, setStockAdjustments] = useState<StockAdjustment[]>(() => {
+    if (isConsolidated) return readFyOrMergedList('stock_adjustments', INITIAL_STOCK_ADJUSTMENTS, []);
     const saved = localStorage.getItem(`${DB_PREFIX}stock_adjustments`);
     return saved ? JSON.parse(saved) : INITIAL_STOCK_ADJUSTMENTS;
   });
 
   const [physicalStockCounts, setPhysicalStockCounts] = useState<PhysicalStockCount[]>(() => {
+    if (isConsolidated) return readFyOrMergedList('physical_counts', INITIAL_PHYSICAL_COUNTS, []);
     const saved = localStorage.getItem(`${DB_PREFIX}physical_counts`);
     return saved ? JSON.parse(saved) : INITIAL_PHYSICAL_COUNTS;
   });
 
   const [periodCloseLocks, setPeriodCloseLocks] = useState<PeriodCloseLock[]>(() => {
+    if (isConsolidated) return readFyOrMergedList('period_close_locks', INITIAL_PERIOD_CLOSE_LOCKS, []);
     const saved = localStorage.getItem(`${DB_PREFIX}period_close_locks`);
     return saved ? JSON.parse(saved) : INITIAL_PERIOD_CLOSE_LOCKS;
   });
@@ -1123,6 +1171,29 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
     let cancelled = false;
     (async () => {
       try {
+        const fetchSnapshot = async <T extends { id?: string }>(
+          suffix: string,
+          fallback2627: T[],
+          fallback2526: T[] = [],
+          namespaceCollisions = true
+        ): Promise<T[] | null> => {
+          if (!isConsolidated) {
+            return getNewerIdbSnapshot<T[]>(`${DB_PREFIX}${suffix}`);
+          }
+          const [snap2526, snap2627] = await Promise.all([
+            getNewerIdbSnapshot<T[]>(`seafood_fy2526_${suffix}`),
+            getNewerIdbSnapshot<T[]>(`seafood_v2_${suffix}`)
+          ]);
+          if (!snap2526 && !snap2627) return null;
+          const list2526 = Array.isArray(snap2526)
+            ? snap2526
+            : readStorageList<T>(`seafood_fy2526_${suffix}`, fallback2526);
+          const list2627 = Array.isArray(snap2627)
+            ? snap2627
+            : readStorageList<T>(`seafood_v2_${suffix}`, fallback2627);
+          return mergeFinancialYearRecords(list2526, list2627, namespaceCollisions);
+        };
+
         const [
           idbInvoices,
           idbCustomers,
@@ -1136,17 +1207,17 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
           idbPurchaseSpecies,
           idbSettings
         ] = await Promise.all([
-          getNewerIdbSnapshot<SalesInvoice[]>(`${DB_PREFIX}sales_invoices`),
-          getNewerIdbSnapshot<Customer[]>(`${DB_PREFIX}customers`),
-          getNewerIdbSnapshot<PortMaster[]>(`${DB_PREFIX}ports`),
-          getNewerIdbSnapshot<SpeciesHead[]>(`${DB_PREFIX}species_heads`),
-          getNewerIdbSnapshot<Size[]>(`${DB_PREFIX}sales_sizes`),
-          getNewerIdbSnapshot<Purchase[]>(`${DB_PREFIX}purchases`),
-          getNewerIdbSnapshot<PaymentRecord[]>(`${DB_PREFIX}payments`),
-          getNewerIdbSnapshot<DailyProcessingEntry[]>(`${DB_PREFIX}processing_entries`),
-          getNewerIdbSnapshot<Species[]>(`${DB_PREFIX}species`),
-          getNewerIdbSnapshot<Species[]>(`${DB_PREFIX}purchase_species`),
-          getNewerIdbSnapshot<BusinessSettings>(`${DB_PREFIX}settings`)
+          fetchSnapshot<SalesInvoice>('sales_invoices', VERIFIED_SALES_INVOICES, []),
+          fetchSnapshot<Customer>('customers', VERIFIED_CUSTOMERS, VERIFIED_CUSTOMERS, false),
+          fetchSnapshot<PortMaster>('ports', VERIFIED_PORTS, VERIFIED_PORTS, false),
+          fetchSnapshot<SpeciesHead>('species_heads', INITIAL_SPECIES_HEADS, INITIAL_SPECIES_HEADS, false),
+          fetchSnapshot<Size>('sales_sizes', VERIFIED_SIZES, VERIFIED_SIZES, false),
+          fetchSnapshot<Purchase>('purchases', INITIAL_PURCHASES, []),
+          fetchSnapshot<PaymentRecord>('payments', INITIAL_PAYMENTS, []),
+          fetchSnapshot<DailyProcessingEntry>('processing_entries', INITIAL_PROCESSING_ENTRIES, []),
+          fetchSnapshot<Species>('species', INITIAL_SPECIES, INITIAL_SPECIES, false),
+          fetchSnapshot<Species>('purchase_species', [], [], false),
+          getNewerIdbSnapshot<BusinessSettings>(isConsolidated ? 'seafood_v2_settings' : `${DB_PREFIX}settings`)
         ]);
         if (cancelled) return;
         if (!mutatedKeysRef.current.has('sales_invoices') && Array.isArray(idbInvoices) && idbInvoices.length > 0) {
@@ -1269,19 +1340,20 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
   }, []);
 
   // Persist state safely to localStorage with asynchronous IndexedDB backup (prevents QuotaExceededError)
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}settings`, businessSettings); }, [businessSettings, isIdbReady]);
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}suppliers`, suppliers); }, [suppliers, isIdbReady]);
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}species`, species); }, [species, isIdbReady]);
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}purchase_species`, purchaseSpecies); }, [purchaseSpecies, isIdbReady]);
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}grades`, grades); }, [grades, isIdbReady]);
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}sizes`, sizes); }, [sizes, isIdbReady]);
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}counts`, counts); }, [counts, isIdbReady]);
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}locations`, locations); }, [locations, isIdbReady]);
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}bank_accounts`, bankAccounts); }, [bankAccounts, isIdbReady]);
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}expense_types`, expenseTypes); }, [expenseTypes, isIdbReady]);
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}slab_types`, slabTypes); }, [slabTypes, isIdbReady]);
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}customers`, customers); }, [customers, isIdbReady]);
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}ports`, ports); }, [ports, isIdbReady]);
+  // Skipped in Consolidated mode so neither FY 2025-26 nor FY 2026-27 storage is overwritten.
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}settings`, businessSettings); }, [businessSettings, isIdbReady, isConsolidated]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}suppliers`, suppliers); }, [suppliers, isIdbReady, isConsolidated]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}species`, species); }, [species, isIdbReady, isConsolidated]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}purchase_species`, purchaseSpecies); }, [purchaseSpecies, isIdbReady, isConsolidated]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}grades`, grades); }, [grades, isIdbReady, isConsolidated]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}sizes`, sizes); }, [sizes, isIdbReady, isConsolidated]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}counts`, counts); }, [counts, isIdbReady, isConsolidated]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}locations`, locations); }, [locations, isIdbReady, isConsolidated]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}bank_accounts`, bankAccounts); }, [bankAccounts, isIdbReady, isConsolidated]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}expense_types`, expenseTypes); }, [expenseTypes, isIdbReady, isConsolidated]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}slab_types`, slabTypes); }, [slabTypes, isIdbReady, isConsolidated]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}customers`, customers); }, [customers, isIdbReady, isConsolidated]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}ports`, ports); }, [ports, isIdbReady, isConsolidated]);
   const hasRestoredPortsOnLoadRef = useRef(false);
   useEffect(() => {
     if (!isIdbReady) return;
@@ -1320,30 +1392,30 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
     if (changedPorts) {
       mutatedKeysRef.current.add('ports');
       setPorts(workingPorts);
-      safeSet(`${DB_PREFIX}ports`, workingPorts);
+      persistSafeSet(`${DB_PREFIX}ports`, workingPorts);
     }
     if (changedInvoices) {
       mutatedKeysRef.current.add('sales_invoices');
       setSalesInvoices(workingInvoices);
-      safeSet(`${DB_PREFIX}sales_invoices`, workingInvoices);
+      persistSafeSet(`${DB_PREFIX}sales_invoices`, workingInvoices);
     }
   }, [isIdbReady, ports]);
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}species_heads`, speciesHeads); }, [speciesHeads, isIdbReady]);
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}sales_sizes`, salesSizes); }, [salesSizes, isIdbReady]);
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}processing_entries`, processingEntries); }, [processingEntries, isIdbReady]);
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}sales_invoices`, salesInvoices); }, [salesInvoices, isIdbReady]);
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}slab_tolerance`, String(slabTolerancePct)); }, [slabTolerancePct, isIdbReady]);
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}purchases`, purchases); }, [purchases, isIdbReady]);
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}payments`, payments); }, [payments, isIdbReady]);
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}purchase_returns`, purchaseReturns); }, [purchaseReturns, isIdbReady]);
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}audit_logs`, auditLogs); }, [auditLogs, isIdbReady]);
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}offline_queue`, offlineQueue); }, [offlineQueue, isIdbReady]);
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}inventory_items`, inventoryItems); }, [inventoryItems, isIdbReady]);
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}inventory_mappings`, inventoryMappings); }, [inventoryMappings, isIdbReady]);
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}opening_stocks`, openingStocks); }, [openingStocks, isIdbReady]);
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}stock_adjustments`, stockAdjustments); }, [stockAdjustments, isIdbReady]);
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}physical_counts`, physicalStockCounts); }, [physicalStockCounts, isIdbReady]);
-  useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}period_close_locks`, periodCloseLocks); }, [periodCloseLocks, isIdbReady]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}species_heads`, speciesHeads); }, [speciesHeads, isIdbReady, isConsolidated]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}sales_sizes`, salesSizes); }, [salesSizes, isIdbReady, isConsolidated]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}processing_entries`, processingEntries); }, [processingEntries, isIdbReady, isConsolidated]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}sales_invoices`, salesInvoices); }, [salesInvoices, isIdbReady, isConsolidated]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}slab_tolerance`, String(slabTolerancePct)); }, [slabTolerancePct, isIdbReady, isConsolidated]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}purchases`, purchases); }, [purchases, isIdbReady, isConsolidated]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}payments`, payments); }, [payments, isIdbReady, isConsolidated]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}purchase_returns`, purchaseReturns); }, [purchaseReturns, isIdbReady, isConsolidated]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}audit_logs`, auditLogs); }, [auditLogs, isIdbReady, isConsolidated]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}offline_queue`, offlineQueue); }, [offlineQueue, isIdbReady, isConsolidated]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}inventory_items`, inventoryItems); }, [inventoryItems, isIdbReady, isConsolidated]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}inventory_mappings`, inventoryMappings); }, [inventoryMappings, isIdbReady, isConsolidated]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}opening_stocks`, openingStocks); }, [openingStocks, isIdbReady, isConsolidated]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}stock_adjustments`, stockAdjustments); }, [stockAdjustments, isIdbReady, isConsolidated]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}physical_counts`, physicalStockCounts); }, [physicalStockCounts, isIdbReady, isConsolidated]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}period_close_locks`, periodCloseLocks); }, [periodCloseLocks, isIdbReady, isConsolidated]);
 
   // Perpetual FIFO inventory valuation engine connected by Species Head
   const inventoryCalculation = useMemo(() => {

@@ -7013,9 +7013,18 @@ test('Species Head completeness: custom/unlinked Vannamei, Poovalan, and Deepsea
 });
 
 test('Financial Year window isolation: FY 2026-27 keeps seafood_v2_ prefix while FY 2025-26 uses isolated seafood_fy2526_ prefix', async () => {
-  const { getDbPrefixForFinancialYear } = await import('../utils/financialYear.ts');
+  const { getDbPrefixForFinancialYear, mergeFinancialYearRecords } = await import('../utils/financialYear.ts');
   assert.equal(getDbPrefixForFinancialYear('2026-27'), 'seafood_v2_');
   assert.equal(getDbPrefixForFinancialYear('2025-26'), 'seafood_fy2526_');
+  assert.equal(getDbPrefixForFinancialYear('consolidated'), 'seafood_consolidated_');
+
+  const merged = mergeFinancialYearRecords(
+    [{ id: 'inv-1', val: 100 }, { id: 'inv-2526', val: 200 }],
+    [{ id: 'inv-1', val: 300 }, { id: 'inv-2627', val: 400 }]
+  );
+  assert.equal(merged.length, 4);
+  assert.equal(merged.some((r) => r.id === 'fy2526_inv-1' && r.val === 100), true);
+  assert.equal(merged.some((r) => r.id === 'inv-1' && r.val === 300), true);
 });
 
 test('Ribbonfish Species Head inference handles hyphenated, spaced, and spelling variants', async () => {

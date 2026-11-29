@@ -13,7 +13,11 @@ import {
   User,
 } from '../types';
 import { resolveSpeciesHead } from '../utils/performanceHelpers';
-import type { FinancialYearWindow } from './FinancialYearContext';
+import {
+  getDbPrefixForFinancialYear,
+  mergeFinancialYearRecords,
+  type FinancialYearWindow
+} from '../utils/financialYear';
 
 function readLS<T>(key: string, fallback: T): T {
   try {
@@ -127,20 +131,29 @@ export const PerformanceProvider: React.FC<{ children: React.ReactNode; financia
   children,
   financialYear = '2026-27'
 }) => {
-  const perfPrefix = financialYear === '2025-26' ? 'seafood_fy2526_' : 'seafood_v2_';
+  const isConsolidated = financialYear === 'consolidated';
+  const perfPrefix = getDbPrefixForFinancialYear(financialYear);
   const expensesKey = `${perfPrefix}performance_expenses`;
   const salesKey = `${perfPrefix}performance_sales`;
   const auditKey = `${perfPrefix}performance_audit`;
   const savedViewsKey = `${perfPrefix}performance_saved_views`;
 
+  const readMergedPerf = <T extends { id?: string }>(suffix: string): T[] => {
+    if (!isConsolidated) return readLS<T[]>(`${perfPrefix}${suffix}`, []);
+    return mergeFinancialYearRecords(
+      readLS<T[]>(`seafood_fy2526_${suffix}`, []),
+      readLS<T[]>(`seafood_v2_${suffix}`, [])
+    );
+  };
+
   const [performanceExpenses, setPerformanceExpenses] = useState<PerformanceExpenseEntry[]>(() =>
-    readLS<PerformanceExpenseEntry[]>(expensesKey, [])
+    readMergedPerf<PerformanceExpenseEntry>('performance_expenses')
   );
   const [performanceSales, setPerformanceSales] = useState<PerformanceSalesEntry[]>(() =>
-    readLS<PerformanceSalesEntry[]>(salesKey, [])
+    readMergedPerf<PerformanceSalesEntry>('performance_sales')
   );
   const [performanceAuditLogs, setPerformanceAuditLogs] = useState<PerformanceAuditEntry[]>(() =>
-    readLS<PerformanceAuditEntry[]>(auditKey, [])
+    readMergedPerf<PerformanceAuditEntry>('performance_audit')
   );
   const [savedViews, setSavedViews] = useState<PerformanceSavedView[]>(() =>
     readLS<PerformanceSavedView[]>(savedViewsKey, [])
@@ -154,16 +167,16 @@ export const PerformanceProvider: React.FC<{ children: React.ReactNode; financia
   salesRef.current = performanceSales;
 
   useEffect(() => {
-    writeLS(expensesKey, performanceExpenses);
-  }, [expensesKey, performanceExpenses]);
+    if (!isConsolidated) writeLS(expensesKey, performanceExpenses);
+  }, [expensesKey, performanceExpenses, isConsolidated]);
 
   useEffect(() => {
-    writeLS(salesKey, performanceSales);
-  }, [salesKey, performanceSales]);
+    if (!isConsolidated) writeLS(salesKey, performanceSales);
+  }, [salesKey, performanceSales, isConsolidated]);
 
   useEffect(() => {
-    writeLS(auditKey, performanceAuditLogs);
-  }, [auditKey, performanceAuditLogs]);
+    if (!isConsolidated) writeLS(auditKey, performanceAuditLogs);
+  }, [auditKey, performanceAuditLogs, isConsolidated]);
 
   useEffect(() => {
     writeLS(savedViewsKey, savedViews);

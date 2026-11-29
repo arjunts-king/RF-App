@@ -312,7 +312,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     onClick={(e) => e.stopPropagation()}
                     title="Switch Financial Year Window"
                   >
-                    {(['2025-26', '2026-27'] as FinancialYearWindow[]).map((fy) => (
+                    {(['2025-26', '2026-27', 'consolidated'] as FinancialYearWindow[]).map((fy) => (
                       <span
                         key={fy}
                         role="button"
@@ -334,7 +334,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                             : 'text-rose-700 hover:bg-rose-100'
                         }`}
                       >
-                        {fy}
+                        {fy === 'consolidated' ? 'All (25-27)' : fy}
                       </span>
                     ))}
                   </div>
