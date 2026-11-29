@@ -131,6 +131,18 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
     };
   };
 
+  // For Vannamei and Vannamei HL purchases, use yield quantity as total weight in the Purchase Dashboard
+  const getPurchaseDashboardWeightKg = (p: (typeof purchases)[0]): number => {
+    const sp = findSpecies(p.speciesId);
+    const rawInfo = getRawPurchaseSpeciesName(p.speciesId, p);
+    const nameStr = `${p.speciesId || ''} ${sp?.name || ''} ${sp?.rawSpeciesName || ''} ${rawInfo.label || ''}`.toLowerCase();
+    const isVannamei = nameStr.includes('vannamei') || nameStr.includes('vanamei');
+    if (isVannamei) {
+      return Number(p.yieldWeightKg) || 0;
+    }
+    return Number(p.weightKg) || 0;
+  };
+
   // Purchase-Only Species Options for MultiSelectFilter:
   // Strictly includes ONLY species that have been purchased / uploaded through Excel.
   // Displays authentic purchase/raw species names (e.g. "Mackerel", "Ribbonfish Net") rather than export sales product names.
@@ -314,7 +326,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
 
   // Memoized KPI Calculations
   const kpis = useMemo(() => {
-    const totalWeight = filteredPurchases.reduce((s, p) => s + p.weightKg, 0);
+    const totalWeight = filteredPurchases.reduce((s, p) => s + getPurchaseDashboardWeightKg(p), 0);
     const totalPurchaseValue = filteredPurchases.reduce((s, p) => s + p.purchaseValue, 0);
     const totalCost = filteredPurchases.reduce((s, p) => s + p.totalCost, 0);
     const totalExpenses = filteredPurchases.reduce((s, p) => s + p.totalExpenses, 0);
@@ -380,7 +392,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
           avgRate: 0,
           effectiveCostPerKg: 0
         };
-        cur.weight += p.weightKg || 0;
+        cur.weight += getPurchaseDashboardWeightKg(p);
         cur.purchaseValue += p.purchaseValue || 0;
         cur.expenses += p.totalExpenses || 0;
         cur.cost += p.totalCost || 0;
@@ -439,7 +451,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
       const name = supp?.name || 'Unknown Supplier';
       const cur = suppValMap.get(p.supplierId) || { id: p.supplierId, name, batches: 0, weight: 0, value: 0 };
       cur.batches += 1;
-      cur.weight += p.weightKg || 0;
+      cur.weight += getPurchaseDashboardWeightKg(p);
       cur.value += p.totalCost || 0;
       suppValMap.set(p.supplierId, cur);
     });
@@ -452,7 +464,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
     filteredPurchases.forEach((p) => {
       const m = (p.purchaseDate || '').slice(0, 7) || 'Current';
       const cur = monthMap.get(m) || { month: m, weight: 0, cost: 0, value: 0 };
-      cur.weight += p.weightKg || 0;
+      cur.weight += getPurchaseDashboardWeightKg(p);
       cur.cost += p.totalCost || 0;
       cur.value += p.purchaseValue || 0;
       monthMap.set(m, cur);
@@ -1443,7 +1455,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                   <p className="text-xs text-ink-500 mt-0.5 truncate flex items-center gap-1.5 flex-wrap">
                     <span>{spName}</span>
                     <span>·</span>
-                    <span className="font-semibold text-ink-700">{formatKg(p.weightKg)}</span>
+                    <span className="font-semibold text-ink-700">{formatKg(getPurchaseDashboardWeightKg(p))}</span>
                     {p.boxesCount > 0 && (
                       <>
                         <span>·</span>
