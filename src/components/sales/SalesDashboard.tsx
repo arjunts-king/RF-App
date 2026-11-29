@@ -246,10 +246,11 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
     const lineCollapsed = normalizeProductBaseName(descLower).replace(/\s+/g, '');
 
     if (
+      !sp?.speciesHeadId &&
       lineCollapsed &&
       headProducts.some((hp) => {
         const hpCollapsed = normalizeProductBaseName(hp.name).replace(/\s+/g, '');
-        return Boolean(hpCollapsed) && (lineCollapsed === hpCollapsed || lineCollapsed.includes(hpCollapsed) || hpCollapsed.includes(lineCollapsed));
+        return Boolean(hpCollapsed) && lineCollapsed === hpCollapsed;
       })
     ) {
       return true;

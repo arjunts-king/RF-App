@@ -7097,6 +7097,32 @@ test('resolveSpeciesHead classifies Deepsea Shrimp and Poovalan Shrimp accuratel
   assert.equal(vannamei.headName, 'Vannamei Shrimp');
 });
 
+test('FY 2026-27 Ribbonfish Species Head total weight equals exact 175610 kg across mixed and pure invoices', async () => {
+  const { resolveSpeciesHead } = await import('../utils/performanceHelpers.ts');
+  const { INITIAL_SPECIES_HEADS, DEFAULT_PRODUCT_HEAD_MAP } = await import('../data/speciesHeadsData.ts');
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const src = fs.readFileSync(path.resolve('src/data/exportSalesData.ts'), 'utf8');
+  const spMatch = src.match(/export const VERIFIED_SPECIES[^=]*=\s*(\[[\s\S]*?\n\]);/);
+  const spList = eval(spMatch[1]).map((s) => ({
+    ...s,
+    ...(DEFAULT_PRODUCT_HEAD_MAP[s.id] || {})
+  }));
+  const invMatch = src.match(/export const VERIFIED_SALES_INVOICES[^=]*=\s*(\[[\s\S]*?\n\]);/);
+  const invoices = eval(invMatch[1]);
+
+  let ribbonfishWeightKg = 0;
+  for (const inv of invoices) {
+    for (const l of inv.lineItems || []) {
+      const head = resolveSpeciesHead(l.speciesId, l.productDescription, spList, INITIAL_SPECIES_HEADS, l.hsCode);
+      if (head.headId === 'sh-001') {
+        ribbonfishWeightKg += Number(l.weightKg) || 0;
+      }
+    }
+  }
+  assert.equal(ribbonfishWeightKg, 175610);
+});
+
 
 
 
