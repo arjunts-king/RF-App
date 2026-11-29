@@ -456,7 +456,7 @@ export const PerformanceProvider: React.FC<{ children: React.ReactNode; financia
           Boolean(invoice.advanceReceivedCurrency && invoice.advanceReceivedCurrency > 0) ||
           Boolean(invoice.balancePaymentAmountCurrency && invoice.balancePaymentAmountCurrency > 0) ||
           Boolean(invoice.totalRealizedCurrency && invoice.totalRealizedCurrency > 0);
-        const exchangeRate = hasAdvanceOrBalance ? (invoice.exchangeRate || 0) : 0;
+        const exchangeRate = invoice.exchangeRate || 0;
 
         const realizations: any[] = (invoice as any).realizations || [];
         const totalRealizedINRFromSettlement = realizations.reduce(
@@ -469,10 +469,13 @@ export const PerformanceProvider: React.FC<{ children: React.ReactNode; financia
         if (totalRealizedINRFromSettlement > 0) {
           salesAmountINR = Number(totalRealizedINRFromSettlement.toFixed(2));
           salesBasis = 'realized';
+        } else if ((invoice.totalRealizedINR || 0) > 0) {
+          salesAmountINR = Number((invoice.totalRealizedINR || 0).toFixed(2));
+          salesBasis = 'realized';
         } else if (hasAdvanceOrBalance && (invoice as any).realizationStatus === 'Fully Realized' && totalFobINR > 0) {
           salesAmountINR = Number(totalFobINR.toFixed(2));
           salesBasis = 'realized';
-        } else if (hasAdvanceOrBalance && exchangeRate > 0) {
+        } else if (exchangeRate > 0) {
           salesAmountINR = Number((totalSalesUSD * exchangeRate).toFixed(2));
           salesBasis = 'estimated';
         } else {
@@ -518,17 +521,25 @@ export const PerformanceProvider: React.FC<{ children: React.ReactNode; financia
             ? headList.map((h) => h.headName).join(' / ')
             : primaryHead.headName;
 
+        const lineSumUSD = headList.reduce((s, h) => s + h.salesUSD, 0);
+        const denomUSD = lineSumUSD > 0 ? lineSumUSD : totalSalesUSD;
         const headBreakdown: PerformanceHeadShare[] = headList.map((h) => {
-          const ratio = totalWeightKg > 0 ? h.weightKg / totalWeightKg : 1 / Math.max(1, headList.length);
-          const usdRatio = totalSalesUSD > 0 ? h.salesUSD / totalSalesUSD : ratio;
+          const weightRatio = totalWeightKg > 0 ? h.weightKg / totalWeightKg : 1 / Math.max(1, headList.length);
+          const usdRatio = denomUSD > 0 ? h.salesUSD / denomUSD : weightRatio;
+          const headInr =
+            salesAmountINR > 0
+              ? Number((salesAmountINR * usdRatio).toFixed(2))
+              : exchangeRate > 0
+              ? Number((h.salesUSD * exchangeRate).toFixed(2))
+              : 0;
           return {
             speciesHeadId: h.headId,
             speciesHeadName: h.headName,
             weightKg: h.weightKg,
             cartonsCount: h.cartonsCount,
             salesAmountUSD: h.salesUSD,
-            salesAmountINR: Number((salesAmountINR * usdRatio).toFixed(2)),
-            splitRatio: ratio,
+            salesAmountINR: headInr,
+            splitRatio: usdRatio,
           };
         });
 

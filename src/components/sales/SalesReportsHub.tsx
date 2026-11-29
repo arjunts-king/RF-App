@@ -363,13 +363,32 @@ export const SalesReportsHub: React.FC = () => {
     activeInvoices.forEach((inv) => {
       const cust = customerMap.get(inv.consigneeId);
       const pod = portMap.get(inv.portOfDischargeId);
+      const invLineUsdSum = inv.lineItems.reduce((s, li) => s + (Number(li.amountCurrency) || 0), 0);
+      const invFullUsd = Number(inv.totalAmountCurrency) > 0 ? Number(inv.totalAmountCurrency) : invLineUsdSum;
+      const invLineWtSum = inv.lineItems.reduce((s, li) => s + (Number(li.weightKg) || 0), 0);
+      const invFullWt = Number(inv.totalWeightKg) > 0 ? Number(inv.totalWeightKg) : invLineWtSum;
+
       inv.lineItems.forEach((l, idx) => {
         const sp = speciesMap.get(l.speciesId);
         const sz = sizeMap.get(l.sizeId);
         const prodName = sp?.name || l.productDescription || 'Export Seafood';
         const grade = l.gradeSize || sz?.name || 'Standard';
         const hs = l.hsCode || sp?.hsCode || '03061790';
-        const sharePct = inv.totalAmountCurrency > 0 ? (l.amountCurrency / inv.totalAmountCurrency) * 100 : 0;
+        const lineUsd = Number(l.amountCurrency) || 0;
+        const lineWt = Number(l.weightKg) || 0;
+        const lineRatio =
+          invFullUsd > 0
+            ? lineUsd / invFullUsd
+            : invFullWt > 0
+            ? lineWt / invFullWt
+            : 0;
+        const sharePct = lineRatio * 100;
+        const lineRealizedINR =
+          (inv.totalRealizedINR || 0) > 0
+            ? Number(((inv.totalRealizedINR || 0) * lineRatio).toFixed(2))
+            : (inv.totalRealizedCurrency || 0) > 0 && (inv.exchangeRate || 0) > 0
+            ? Number(((inv.totalRealizedCurrency || 0) * lineRatio * (inv.exchangeRate || 0)).toFixed(2))
+            : 0;
 
         list.push({
           id: l.id || `${inv.id}-${idx}`,
@@ -387,7 +406,7 @@ export const SalesReportsHub: React.FC = () => {
           portOfDischargeName: pod?.name || inv.portOfDischarge || 'Discharge Port',
           finalDestination: inv.finalDestination || `${cust?.address || ''}, ${cust?.country || ''}`,
           realizationStatus: inv.realizationStatus,
-          totalRealizedINR: inv.totalRealizedINR,
+          totalRealizedINR: lineRealizedINR,
           speciesId: l.speciesId,
           productName: prodName,
           scientificName: sp?.scientificName,

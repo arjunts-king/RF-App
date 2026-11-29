@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import {
+import type {
   PerformanceExpenseEntry,
   PerformanceSalesEntry,
   PerformanceFilters,
@@ -7,7 +7,7 @@ import {
   Species,
   SpeciesHead,
   PeriodCloseLock,
-} from '../types';
+} from '../types/index.ts';
 
 export function resolveSpeciesHead(
   speciesIdOrName: string | undefined,
@@ -206,6 +206,107 @@ export function applySharedFiltersToSales(
     }
     return true;
   });
+}
+
+/**
+ * Returns the product/head-scoped metrics for a PerformanceSalesEntry when Species Head filters
+ * are active on a mixed-product invoice (preventing full-invoice double-counting).
+ */
+export function getScopedSalesEntryMetrics(
+  entry: PerformanceSalesEntry,
+  selectedSpeciesHeadIds: string[]
+): {
+  cartonsCount: number;
+  weightKg: number;
+  salesAmountUSD: number;
+  salesAmountINR: number;
+  drawbackExpected: number;
+  drawbackReceived: number;
+  drawbackPending: number;
+  rodtepExpected: number;
+  rodtepReceived: number;
+  rodtepPending: number;
+  ratio: number;
+} {
+  const breakdown = entry.headBreakdown || [];
+  if (selectedSpeciesHeadIds.length === 0 || breakdown.length === 0) {
+    return {
+      cartonsCount: entry.cartonsCount || 0,
+      weightKg: entry.weightKg || 0,
+      salesAmountUSD: entry.salesAmountUSD || 0,
+      salesAmountINR: entry.salesAmountINR || 0,
+      drawbackExpected: entry.drawbackExpected || 0,
+      drawbackReceived: entry.drawbackReceived || 0,
+      drawbackPending: entry.drawbackPending || 0,
+      rodtepExpected: entry.rodtepExpected || 0,
+      rodtepReceived: entry.rodtepReceived || 0,
+      rodtepPending: entry.rodtepPending || 0,
+      ratio: 1,
+    };
+  }
+
+  const matched = breakdown.filter((hb) => selectedSpeciesHeadIds.includes(hb.speciesHeadId));
+  if (matched.length === 0 || matched.length === breakdown.length) {
+    return {
+      cartonsCount: entry.cartonsCount || 0,
+      weightKg: entry.weightKg || 0,
+      salesAmountUSD: entry.salesAmountUSD || 0,
+      salesAmountINR: entry.salesAmountINR || 0,
+      drawbackExpected: entry.drawbackExpected || 0,
+      drawbackReceived: entry.drawbackReceived || 0,
+      drawbackPending: entry.drawbackPending || 0,
+      rodtepExpected: entry.rodtepExpected || 0,
+      rodtepReceived: entry.rodtepReceived || 0,
+      rodtepPending: entry.rodtepPending || 0,
+      ratio: 1,
+    };
+  }
+
+  const cartonsCount = matched.reduce((s, hb) => s + (hb.cartonsCount || 0), 0);
+  const weightKg = matched.reduce((s, hb) => s + (hb.weightKg || 0), 0);
+  const salesAmountUSD = matched.reduce((s, hb) => s + (hb.salesAmountUSD || 0), 0);
+  const salesAmountINR = matched.reduce((s, hb) => s + (hb.salesAmountINR || 0), 0);
+  const ratio =
+    (entry.salesAmountUSD || 0) > 0
+      ? Math.min(1, Math.max(0, salesAmountUSD / entry.salesAmountUSD))
+      : (entry.weightKg || 0) > 0
+      ? Math.min(1, Math.max(0, weightKg / entry.weightKg))
+      : 0;
+
+  const dbExp = Number(((entry.drawbackExpected || 0) * ratio).toFixed(2));
+  const dbRec = Number(((entry.drawbackReceived || 0) * ratio).toFixed(2));
+  const rtExp = Number(((entry.rodtepExpected || 0) * ratio).toFixed(2));
+  const rtRec = Number(((entry.rodtepReceived || 0) * ratio).toFixed(2));
+
+  return {
+    cartonsCount,
+    weightKg,
+    salesAmountUSD,
+    salesAmountINR,
+    drawbackExpected: dbExp,
+    drawbackReceived: dbRec,
+    drawbackPending: Math.max(0, Number((dbExp - dbRec).toFixed(2))),
+    rodtepExpected: rtExp,
+    rodtepReceived: rtRec,
+    rodtepPending: Math.max(0, Number((rtExp - rtRec).toFixed(2))),
+    ratio,
+  };
+}
+
+export function getScopedExpenseEntryAmount(
+  entry: PerformanceExpenseEntry,
+  selectedSpeciesHeadIds: string[]
+): number {
+  const breakdown = entry.headBreakdown || [];
+  if (selectedSpeciesHeadIds.length === 0 || breakdown.length === 0) {
+    return entry.grandTotal || 0;
+  }
+  const matched = breakdown.filter((hb) => selectedSpeciesHeadIds.includes(hb.speciesHeadId));
+  if (matched.length === 0 || matched.length === breakdown.length) {
+    return entry.grandTotal || 0;
+  }
+  const ratio = matched.reduce((s, hb) => s + (hb.splitRatio || 0), 0);
+  return Number(((entry.grandTotal || 0) * Math.min(1, Math.max(0, ratio))).toFixed(2));
 }
 
 export function getPurchaseHeadId(

@@ -7034,6 +7034,52 @@ test('Ribbonfish Species Head inference handles hyphenated, spaced, and spelling
   assert.equal(inferSpeciesHeadFromName('FROZEN RIBBON FISH 200/300')?.speciesHeadId, 'sh-001');
 });
 
+test('Mixed-product invoice scoping in Performance reports isolates product quantity, USD, and value-proportioned INR', async () => {
+  const { getScopedSalesEntryMetrics, getScopedExpenseEntryAmount } = await import('../utils/performanceHelpers.ts');
+
+  const mixedSale = {
+    id: 'ps_mix1',
+    invoiceId: 'mix1',
+    invoiceNo: 'EXP/MIX/001',
+    invoiceDate: '2026-06-15',
+    customerId: 'c1',
+    customerName: 'Buyer',
+    speciesHeadId: 'sh-001',
+    speciesHeadName: 'Ribbonfish / Vannamei Shrimp',
+    cartonsCount: 500,
+    weightKg: 10000,
+    salesAmountUSD: 50000,
+    salesAmountINR: 4250000,
+    salesBasis: 'realized',
+    exchangeRate: 85,
+    drawbackExpected: 100000,
+    drawbackReceived: 100000,
+    drawbackPending: 0,
+    rodtepExpected: 50000,
+    rodtepReceived: 50000,
+    rodtepPending: 0,
+    headBreakdown: [
+      { speciesHeadId: 'sh-001', speciesHeadName: 'Ribbonfish', weightKg: 5000, cartonsCount: 250, salesAmountUSD: 10000, salesAmountINR: 850000, splitRatio: 0.2 },
+      { speciesHeadId: 'sh-003', speciesHeadName: 'Vannamei Shrimp', weightKg: 5000, cartonsCount: 250, salesAmountUSD: 40000, salesAmountINR: 3400000, splitRatio: 0.8 }
+    ]
+  };
+
+  const rf = getScopedSalesEntryMetrics(mixedSale, ['sh-001']);
+  assert.equal(rf.weightKg, 5000);
+  assert.equal(rf.cartonsCount, 250);
+  assert.equal(rf.salesAmountUSD, 10000);
+  assert.equal(rf.salesAmountINR, 850000);
+  assert.equal(rf.drawbackReceived, 20000);
+  assert.equal(rf.ratio, 0.2);
+
+  const mixedExp = {
+    grandTotal: 100000,
+    headBreakdown: mixedSale.headBreakdown
+  };
+  assert.equal(getScopedExpenseEntryAmount(mixedExp, ['sh-001']), 20000);
+  assert.equal(getScopedExpenseEntryAmount(mixedExp, ['sh-003']), 80000);
+});
+
 
 
 

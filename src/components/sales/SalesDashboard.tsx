@@ -405,13 +405,25 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
     const matchedUsd = matchingLines.reduce((ls, l) => ls + (Number(l.amountCurrency) || 0), 0);
     const effectiveMatchedWeight = matchedWeight > 0 ? matchedWeight : fullWeight;
     const effectiveMatchedUsd = matchedUsd > 0 ? matchedUsd : fullUsd;
-    const ratio = fullUsd > 0 ? Math.min(1, Math.max(0, effectiveMatchedUsd / fullUsd)) : 0;
+    const ratio =
+      fullUsd > 0
+        ? Math.min(1, Math.max(0, effectiveMatchedUsd / fullUsd))
+        : fullWeight > 0
+        ? Math.min(1, Math.max(0, effectiveMatchedWeight / fullWeight))
+        : 0;
+    const fobUsd = (inv.totalFobValueCurrency || 0) * ratio;
+    const fobInr =
+      (inv.totalFobValueINR || 0) > 0
+        ? (inv.totalFobValueINR || 0) * ratio
+        : (inv.exchangeRate || 0) > 0
+        ? fobUsd * (inv.exchangeRate || 0)
+        : 0;
 
     return {
       weightKg: effectiveMatchedWeight,
       usd: effectiveMatchedUsd,
-      fobUsd: (inv.totalFobValueCurrency || 0) * ratio,
-      fobInr: (inv.totalFobValueINR || 0) * ratio,
+      fobUsd,
+      fobInr,
       realizedInr: (inv.totalRealizedINR || 0) * ratio,
       realizedUsd: (inv.totalRealizedCurrency || 0) * ratio,
       outstandingUsd: invBreakdown.unrealizedBalanceUSD * ratio,
@@ -458,7 +470,7 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
   filteredInvoices.forEach((inv) => {
     const m = inv.invoiceDate.slice(0, 7);
     if (monthMap.has(m)) {
-      monthMap.set(m, (monthMap.get(m) || 0) + inv.totalAmountCurrency);
+      monthMap.set(m, (monthMap.get(m) || 0) + getInvoiceFilteredMetrics(inv).usd);
     }
   });
   const trendData = Array.from(monthMap.entries()).map(([month, val]) => ({
@@ -470,9 +482,7 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
   // Customer-wise Distribution (Top 5)
   const custDistributionMap = new Map<string, number>();
   filteredInvoices.forEach((inv) => {
-    const invVal = hasLineLevelFilter
-      ? inv.lineItems.filter(doesLineMatchActiveFilters).reduce((ls, l) => ls + (Number(l.amountCurrency) || 0), 0)
-      : inv.totalAmountCurrency;
+    const invVal = getInvoiceFilteredMetrics(inv).usd;
     custDistributionMap.set(
       inv.consigneeId,
       (custDistributionMap.get(inv.consigneeId) || 0) + invVal
@@ -1500,14 +1510,14 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
                     <span>{podName}</span>
                   </p>
                   <p className="text-[11px] text-ink-500 mt-0.5">
-                    Net cargo: <strong className="text-ink-800">{formatKg(inv.totalWeightKg)}</strong>
+                    Net cargo: <strong className="text-ink-800">{formatKg(getInvoiceFilteredMetrics(inv).weightKg)}</strong>
                   </p>
                 </div>
               </div>
 
               <div className="pt-3 mt-2 border-t border-gray-100 flex items-center justify-between gap-2">
                 <div className="font-black text-sm text-ink-900 font-mono">
-                  ${inv.totalAmountCurrency.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  ${getInvoiceFilteredMetrics(inv).usd.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </div>
                 <StatusBadge status={inv.realizationStatus} />
               </div>
@@ -2098,8 +2108,9 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
               ) : (
                 paginatedOutstandingInvoices.map((inv, idx) => {
                   const globalIdx = (outstandingPage - 1) * outstandingPageSize + idx + 1;
-                  const realizedUSD = inv.totalRealizedCurrency || 0;
-                  const realizedPct = inv.totalAmountCurrency > 0 ? ((realizedUSD / inv.totalAmountCurrency) * 100).toFixed(0) : '0';
+                  const scopedMetrics = getInvoiceFilteredMetrics(inv);
+                  const realizedUSD = scopedMetrics.realizedUsd;
+                  const realizedPct = scopedMetrics.usd > 0 ? ((realizedUSD / scopedMetrics.usd) * 100).toFixed(0) : '0';
 
                   let daysBadgeColor = 'bg-emerald-50 text-emerald-800 border-emerald-200';
                   if (inv.daysPending > 90) {
@@ -2157,7 +2168,7 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
                         )}
                       </td>
                       <td className="py-3 px-3 text-right font-extrabold text-ink-900 tabular-nums whitespace-nowrap">
-                        ${inv.totalAmountCurrency.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        ${scopedMetrics.usd.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
                       <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">
                         {realizedUSD > 0 ? (
@@ -2171,7 +2182,7 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
                       </td>
                       <td className="py-3 px-3 text-right bg-rose-50/40 whitespace-nowrap">
                         <div className="font-black text-rose-950 tabular-nums text-xs">
-                          ${inv.balanceRealizationCurrency.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          ${scopedMetrics.outstandingUsd.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </div>
                         <div className="text-[10px] text-rose-700 font-semibold">
                           {realizedUSD > 0 ? `${(100 - parseFloat(realizedPct)).toFixed(0)}% pending` : '100% pending'}

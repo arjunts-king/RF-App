@@ -10,6 +10,8 @@ import { PerformanceFilterBar } from './PerformanceFilterBar';
 import {
   applySharedFiltersToExpenses,
   applySharedFiltersToSales,
+  getScopedSalesEntryMetrics,
+  getScopedExpenseEntryAmount,
   formatINR,
 } from '../../utils/performanceHelpers';
 import {
@@ -78,16 +80,34 @@ export const PerformanceDashboard: React.FC<PerformanceDashboardProps> = ({ onNa
   }, [purchases, speciesHeadLookup, filters]);
 
   const kpis = useMemo(() => {
-    const totalSalesINR = filteredSales.reduce((s, r) => s + r.salesAmountINR, 0);
-    const totalExpenses = filteredExpenses.reduce((s, e) => s + e.grandTotal, 0);
+    const totalSalesINR = filteredSales.reduce(
+      (s, r) => s + getScopedSalesEntryMetrics(r, filters.speciesHeadIds).salesAmountINR,
+      0
+    );
+    const totalExpenses = filteredExpenses.reduce(
+      (s, e) => s + getScopedExpenseEntryAmount(e, filters.speciesHeadIds),
+      0
+    );
     const totalPurchaseCost = filteredPurchases.reduce(
       (s, p) => s + (p.grossPurchaseValue ?? p.purchaseValue ?? 0) + (p.totalExpenses || 0),
       0
     );
-    const drawbackReceived = filteredSales.reduce((s, r) => s + r.drawbackReceived, 0);
-    const drawbackPending = filteredSales.reduce((s, r) => s + r.drawbackPending, 0);
-    const rodtepReceived = filteredSales.reduce((s, r) => s + r.rodtepReceived, 0);
-    const rodtepPending = filteredSales.reduce((s, r) => s + r.rodtepPending, 0);
+    const drawbackReceived = filteredSales.reduce(
+      (s, r) => s + getScopedSalesEntryMetrics(r, filters.speciesHeadIds).drawbackReceived,
+      0
+    );
+    const drawbackPending = filteredSales.reduce(
+      (s, r) => s + getScopedSalesEntryMetrics(r, filters.speciesHeadIds).drawbackPending,
+      0
+    );
+    const rodtepReceived = filteredSales.reduce(
+      (s, r) => s + getScopedSalesEntryMetrics(r, filters.speciesHeadIds).rodtepReceived,
+      0
+    );
+    const rodtepPending = filteredSales.reduce(
+      (s, r) => s + getScopedSalesEntryMetrics(r, filters.speciesHeadIds).rodtepPending,
+      0
+    );
     const closingStock = inventoryCalculation.totalClosingValue || 0;
 
     const profitLoss =
@@ -192,10 +212,12 @@ export const PerformanceDashboard: React.FC<PerformanceDashboardProps> = ({ onNa
     const expByKey = new Map(filteredExpenses.map((e) => [`${e.invoiceId}__${e.speciesHeadId}`, e.grandTotal]));
     const byInv = new Map<string, { invoiceNo: string; customerName: string; kg: number; contrib: number }>();
     filteredSales.forEach((s) => {
+      const scoped = getScopedSalesEntryMetrics(s, filters.speciesHeadIds);
       const exp = expByKey.get(`${s.invoiceId}__${s.speciesHeadId}`) || 0;
-      const contrib = s.salesAmountINR + s.drawbackReceived + s.rodtepReceived - exp;
+      const scopedExp = exp * scoped.ratio;
+      const contrib = scoped.salesAmountINR + scoped.drawbackReceived + scoped.rodtepReceived - scopedExp;
       const cur = byInv.get(s.invoiceId) || { invoiceNo: s.invoiceNo, customerName: s.customerName, kg: 0, contrib: 0 };
-      cur.kg += s.weightKg;
+      cur.kg += scoped.weightKg;
       cur.contrib += contrib;
       byInv.set(s.invoiceId, cur);
     });

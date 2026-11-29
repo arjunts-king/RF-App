@@ -8,6 +8,7 @@ import { PerformanceFilterBar } from './PerformanceFilterBar';
 import { PerformanceSalesEntry } from '../../types';
 import {
   applySharedFiltersToSales,
+  getScopedSalesEntryMetrics,
   formatINR,
   formatUSD,
   formatDDMMYYYY,
@@ -37,16 +38,17 @@ export const SalesAnalysisView: React.FC = () => {
   const totals = useMemo(() => {
     return filteredEntries.reduce(
       (acc, e) => {
+        const scoped = getScopedSalesEntryMetrics(e, filters.speciesHeadIds);
         const patch = edits[e.id] || {};
-        const dbExp = Number(patch.drawbackExpected ?? e.drawbackExpected) || 0;
-        const dbRec = Number(patch.drawbackReceived ?? e.drawbackReceived) || 0;
-        const rtExp = Number(patch.rodtepExpected ?? e.rodtepExpected) || 0;
-        const rtRec = Number(patch.rodtepReceived ?? e.rodtepReceived) || 0;
+        const dbExp = Number(patch.drawbackExpected ?? scoped.drawbackExpected) || 0;
+        const dbRec = Number(patch.drawbackReceived ?? scoped.drawbackReceived) || 0;
+        const rtExp = Number(patch.rodtepExpected ?? scoped.rodtepExpected) || 0;
+        const rtRec = Number(patch.rodtepReceived ?? scoped.rodtepReceived) || 0;
         return {
-          carton: acc.carton + (e.cartonsCount || 0),
-          kg: acc.kg + (e.weightKg || 0),
-          usd: acc.usd + (e.salesAmountUSD || 0),
-          inr: acc.inr + (e.salesAmountINR || 0),
+          carton: acc.carton + scoped.cartonsCount,
+          kg: acc.kg + scoped.weightKg,
+          usd: acc.usd + scoped.salesAmountUSD,
+          inr: acc.inr + scoped.salesAmountINR,
           dbExp: acc.dbExp + dbExp,
           dbRec: acc.dbRec + dbRec,
           dbPend: acc.dbPend + Math.max(0, dbExp - dbRec),
@@ -57,7 +59,7 @@ export const SalesAnalysisView: React.FC = () => {
       },
       { carton: 0, kg: 0, usd: 0, inr: 0, dbExp: 0, dbRec: 0, dbPend: 0, rtExp: 0, rtRec: 0, rtPend: 0 }
     );
-  }, [filteredEntries, edits]);
+  }, [filteredEntries, edits, filters.speciesHeadIds]);
 
   const paginatedEntries = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
@@ -220,36 +222,43 @@ export const SalesAnalysisView: React.FC = () => {
                         {entry.invoiceNo}
                         {locked && <Lock className="w-3 h-3 inline ml-1 text-amber-600" />}
                       </td>
-                      <td className="px-2.5 py-2 text-right font-medium">{entry.cartonsCount}</td>
-                      <td className="px-2.5 py-2 text-right font-medium">{entry.weightKg.toFixed(2)}</td>
-                      <td className="px-2.5 py-2 text-right font-semibold text-ink-800 whitespace-nowrap">
-                        {formatUSD(entry.salesAmountUSD)}
-                      </td>
-                      <td className="px-2.5 py-2 text-right whitespace-nowrap border-r border-gray-100">
-                        {entry.salesAmountINR > 0 ? (
+                      {(() => {
+                        const scoped = getScopedSalesEntryMetrics(entry, filters.speciesHeadIds);
+                        return (
                           <>
-                            <div className="font-bold text-ink-900">{formatINR(entry.salesAmountINR)}</div>
-                            <span
-                              className={`inline-block text-[9px] font-bold px-1.5 py-0.2 rounded-full ${
-                                entry.salesBasis === 'realized'
-                                  ? 'bg-emerald-50 text-emerald-700'
-                                  : 'bg-amber-50 text-amber-700'
-                              }`}
-                              title={
-                                entry.salesBasis === 'realized'
-                                  ? 'Realized INR from settlement'
-                                  : `Estimated: USD × ${entry.exchangeRate}`
-                              }
-                            >
-                              {entry.salesBasis === 'realized' ? 'Realized' : `Est @${entry.exchangeRate}`}
-                            </span>
+                            <td className="px-2.5 py-2 text-right font-medium">{scoped.cartonsCount}</td>
+                            <td className="px-2.5 py-2 text-right font-medium">{scoped.weightKg.toFixed(2)}</td>
+                            <td className="px-2.5 py-2 text-right font-semibold text-ink-800 whitespace-nowrap">
+                              {formatUSD(scoped.salesAmountUSD)}
+                            </td>
+                            <td className="px-2.5 py-2 text-right whitespace-nowrap border-r border-gray-100">
+                              {scoped.salesAmountINR > 0 ? (
+                                <>
+                                  <div className="font-bold text-ink-900">{formatINR(scoped.salesAmountINR)}</div>
+                                  <span
+                                    className={`inline-block text-[9px] font-bold px-1.5 py-0.2 rounded-full ${
+                                      entry.salesBasis === 'realized'
+                                        ? 'bg-emerald-50 text-emerald-700'
+                                        : 'bg-amber-50 text-amber-700'
+                                    }`}
+                                    title={
+                                      entry.salesBasis === 'realized'
+                                        ? 'Realized INR from settlement'
+                                        : `Estimated: USD × ${entry.exchangeRate}`
+                                    }
+                                  >
+                                    {entry.salesBasis === 'realized' ? 'Realized' : `Est @${entry.exchangeRate}`}
+                                  </span>
+                                </>
+                              ) : (
+                                <span className="text-ink-300" title="No advance or balance realized (Exchange Rate: ₹0.00)">
+                                  —
+                                </span>
+                              )}
+                            </td>
                           </>
-                        ) : (
-                          <span className="text-ink-300" title="No advance or balance realized (Exchange Rate: ₹0.00)">
-                            —
-                          </span>
-                        )}
-                      </td>
+                        );
+                      })()}
 
                       {/* Drawback */}
                       <td className="px-1.5 py-1.5 text-right">
