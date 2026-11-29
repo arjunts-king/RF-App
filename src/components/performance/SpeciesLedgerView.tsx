@@ -257,7 +257,7 @@ export const SpeciesLedgerView: React.FC = () => {
             activeHeadIds.length === 0
               ? lines
               : lines.filter((l) => {
-                  const resolved = resolveSpeciesHead(l.speciesId, l.productDescription, species, speciesHeads);
+                  const resolved = resolveSpeciesHead(l.speciesId, l.productDescription, species, speciesHeads, l.hsCode);
                   return activeHeadIds.includes(resolved.headId);
                 });
           if (matchingLines.length === 0) return null;
@@ -268,7 +268,7 @@ export const SpeciesLedgerView: React.FC = () => {
           }
 
           matchingLines.forEach((l) => {
-            const resolved = resolveSpeciesHead(l.speciesId, l.productDescription, species, speciesHeads);
+            const resolved = resolveSpeciesHead(l.speciesId, l.productDescription, species, speciesHeads, l.hsCode);
             if (resolved.headName && !headNames.includes(resolved.headName)) {
               headNames.push(resolved.headName);
             }
@@ -292,7 +292,7 @@ export const SpeciesLedgerView: React.FC = () => {
 
         const realizedUSD = Number((invRealizedUSD * ratio).toFixed(2));
         const unrealizedUSD = Number((invUnrealizedUSD * ratio).toFixed(2));
-        const totalUSD = Number((realizedUSD + unrealizedUSD).toFixed(2));
+        const totalUSD = Number((fullUsd * ratio).toFixed(2));
 
         const invExRate =
           (inv.exchangeRate || 0) > 0

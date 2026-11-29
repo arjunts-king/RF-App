@@ -8,46 +8,60 @@ import type {
   SpeciesHead,
   PeriodCloseLock,
 } from '../types/index.ts';
+import { inferSpeciesHeadFromName } from '../data/speciesHeadsData.ts';
+import { findBestMatchingSpecies } from './productMatching.ts';
 
 export function resolveSpeciesHead(
   speciesIdOrName: string | undefined,
   productDescription: string | undefined,
   speciesList: Species[],
-  speciesHeads: SpeciesHead[]
+  speciesHeads: SpeciesHead[],
+  hsCode?: string
 ): { headId: string; headName: string } {
   const norm = (s?: string) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const lower = (s?: string) => (s || '').toLowerCase().trim();
 
-  // 1. Find Species by id, code, or name
-  const sp =
+  // 1. Find Species by id, code, name, or best productDescription match
+  const directSp =
     speciesList.find((s) => s.id === speciesIdOrName) ||
     speciesList.find((s) => s.code && speciesIdOrName && norm(s.code) === norm(speciesIdOrName)) ||
     speciesList.find((s) => s.name && speciesIdOrName && norm(s.name) === norm(speciesIdOrName)) ||
     speciesList.find((s) => s.name && productDescription && norm(s.name) === norm(productDescription));
+  const bestDescSp = productDescription ? findBestMatchingSpecies(productDescription, speciesList) : undefined;
+  const sp = directSp || bestDescSp;
 
-  // 2. Direct speciesHeadId match
-  if (sp?.speciesHeadId) {
-    const h = speciesHeads.find((sh) => sh.id === sp.speciesHeadId);
+  // 2. Direct speciesHeadId match (check inferred product match if directSp lacks head)
+  const effectiveSp = sp?.speciesHeadId ? sp : (bestDescSp?.speciesHeadId ? bestDescSp : sp);
+  if (effectiveSp?.speciesHeadId) {
+    const h = speciesHeads.find((sh) => sh.id === effectiveSp.speciesHeadId);
     if (h) return { headId: h.id, headName: h.name };
   }
 
   // 3. Direct speciesHeadName match
-  if (sp?.speciesHeadName) {
-    const h = speciesHeads.find((sh) => norm(sh.name) === norm(sp.speciesHeadName));
+  if (effectiveSp?.speciesHeadName) {
+    const h = speciesHeads.find((sh) => norm(sh.name) === norm(effectiveSp.speciesHeadName));
     if (h) return { headId: h.id, headName: h.name };
   }
 
-  // 4. Name-based matching against SpeciesHead names
+  // 4. Name-based matching against SpeciesHead names & canonical inference
   const candidateText = [
-    sp?.speciesHeadName,
-    sp?.name,
-    sp?.rawSpeciesName,
+    effectiveSp?.speciesHeadName,
+    effectiveSp?.name,
+    effectiveSp?.rawSpeciesName,
     productDescription,
     speciesIdOrName,
   ]
     .filter(Boolean)
     .join(' ')
     .toLowerCase();
+
+  const inferred = inferSpeciesHeadFromName(candidateText, hsCode || effectiveSp?.hsCode);
+  if (inferred) {
+    const matchedHead =
+      speciesHeads.find((h) => h.id === inferred.speciesHeadId) ||
+      speciesHeads.find((h) => norm(h.name) === norm(inferred.speciesHeadName));
+    if (matchedHead) return { headId: matchedHead.id, headName: matchedHead.name };
+  }
 
   if (candidateText) {
     // Exact or substring match with any SpeciesHead name (longest match first)

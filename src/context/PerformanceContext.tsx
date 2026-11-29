@@ -493,7 +493,8 @@ export const PerformanceProvider: React.FC<{ children: React.ReactNode; financia
             line.speciesId,
             line.productDescription,
             speciesList,
-            speciesHeads
+            speciesHeads,
+            line.hsCode
           );
           const cur = headGroups.get(headId) || {
             headId,
