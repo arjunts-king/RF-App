@@ -36,7 +36,7 @@ import {
   InventoryCalculationResult
 } from '../types';
 import { normalizePortKey, deduplicatePortsWithInvoices, restoreMissingPorts } from '../utils/portDeduplication';
-import { relinkSalesInvoiceLineSpecies } from '../utils/productMatching';
+import { relinkSalesInvoiceLineSpecies, syncSalesProductsAndInvoicesWithSpeciesHeads } from '../utils/productMatching';
 import { getDbPrefixForFinancialYear, type FinancialYearWindow } from './FinancialYearContext';
 import {
   DEFAULT_BUSINESS_SETTINGS,
@@ -520,7 +520,13 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
         }
       }
     }
-    const customProducts = Array.from(customUniqueMap.values());
+    const customProducts = Array.from(customUniqueMap.values()).map((sp) => {
+      if (sp.speciesHeadId && sp.speciesHeadName) return sp;
+      const inferred = inferSpeciesHeadFromName(`${sp.name || ''} ${sp.rawSpeciesName || ''}`, sp.hsCode);
+      return inferred
+        ? { ...sp, speciesHeadId: sp.speciesHeadId || inferred.speciesHeadId, speciesHeadName: sp.speciesHeadName || inferred.speciesHeadName }
+        : sp;
+    });
 
     const canonicalProducts = VERIFIED_SPECIES.map((v) => {
       const canonical = DEFAULT_PRODUCT_HEAD_MAP[v.id] || inferSpeciesHeadFromName(v.name);
@@ -1328,6 +1334,26 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
       safeSet(`${DB_PREFIX}sales_invoices`, workingInvoices);
     }
   }, [isIdbReady, ports]);
+
+  // Continuously analyze commercial products and sales invoices so Ribbonfish (and all other) products/lines stay synced with their Species Head
+  useEffect(() => {
+    if (!isIdbReady) return;
+    if (species.length === 0 && salesInvoices.length === 0) return;
+
+    const synced = syncSalesProductsAndInvoicesWithSpeciesHeads(salesInvoices, species, speciesHeads);
+    const relinked = relinkSalesInvoiceLineSpecies(synced.salesInvoices, synced.species);
+
+    if (synced.syncedProductsCount > 0) {
+      mutatedKeysRef.current.add('species');
+      setSpecies(synced.species);
+      safeSet(`${DB_PREFIX}species`, synced.species);
+    }
+    if (synced.relinkedLinesCount > 0 || relinked.relinkedCount > 0) {
+      mutatedKeysRef.current.add('sales_invoices');
+      setSalesInvoices(relinked.salesInvoices);
+      safeSet(`${DB_PREFIX}sales_invoices`, relinked.salesInvoices);
+    }
+  }, [isIdbReady, salesInvoices, species, speciesHeads]);
   useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}species_heads`, speciesHeads); }, [speciesHeads, isIdbReady]);
   useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}sales_sizes`, salesSizes); }, [salesSizes, isIdbReady]);
   useEffect(() => { if (isIdbReady) safeSet(`${DB_PREFIX}processing_entries`, processingEntries); }, [processingEntries, isIdbReady]);
@@ -5172,17 +5198,22 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
           normalizeKey(s.name) === normalizeKey(name)
       );
 
+      const inferredHead = inferSpeciesHeadFromName(`${name} ${rawSpeciesName || ''}`, rawHsCode);
+
       if (existingIdx >= 0) {
+        const existingSp = currentList[existingIdx];
         currentList[existingIdx] = {
-          ...currentList[existingIdx],
-          code: code || currentList[existingIdx].code,
+          ...existingSp,
+          code: code || existingSp.code,
           name,
-          rawSpeciesName: rawSpeciesName !== undefined ? rawSpeciesName : currentList[existingIdx].rawSpeciesName,
-          scientificName: scientificName || currentList[existingIdx].scientificName,
-          category: category || currentList[existingIdx].category,
-          hsCode: rawHsCode || currentList[existingIdx].hsCode,
-          productForm: productForm || currentList[existingIdx].productForm,
-          processingType: processingType || currentList[existingIdx].processingType,
+          rawSpeciesName: rawSpeciesName !== undefined ? rawSpeciesName : existingSp.rawSpeciesName,
+          scientificName: scientificName || existingSp.scientificName,
+          category: category || existingSp.category,
+          hsCode: rawHsCode || existingSp.hsCode,
+          productForm: productForm || existingSp.productForm,
+          processingType: processingType || existingSp.processingType,
+          speciesHeadId: existingSp.speciesHeadId || inferredHead?.speciesHeadId,
+          speciesHeadName: existingSp.speciesHeadName || inferredHead?.speciesHeadName,
           active
         };
         updated++;
@@ -5197,6 +5228,8 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
           hsCode: rawHsCode,
           productForm,
           processingType,
+          speciesHeadId: inferredHead?.speciesHeadId,
+          speciesHeadName: inferredHead?.speciesHeadName,
           active
         });
         added++;
@@ -7306,9 +7339,22 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
             )
           : undefined;
 
+        const rowHsRaw = String(getFlexibleValue(row, ['hsnsac', 'hscode', 'hsitccode', 'hs', 'sac']) || '').trim();
+        if (matchedSpec && !matchedSpec.speciesHeadId) {
+          const inferredExisting = inferSpeciesHeadFromName(`${matchedSpec.name} ${rawSpec}`, rowHsRaw || matchedSpec.hsCode);
+          if (inferredExisting) {
+            matchedSpec = {
+              ...matchedSpec,
+              speciesHeadId: inferredExisting.speciesHeadId,
+              speciesHeadName: inferredExisting.speciesHeadName
+            };
+            const mIdx = mutableSpecies.findIndex((s) => s.id === matchedSpec!.id);
+            if (mIdx >= 0) mutableSpecies[mIdx] = matchedSpec;
+          }
+        }
         if (!matchedSpec && (cleanSpec || rawSpec) && autoCreateMaster) {
           const specNameToUse = cleanSpec || rawSpec;
-          const inferredHead = inferSpeciesHeadFromName(specNameToUse);
+          const inferredHead = inferSpeciesHeadFromName(specNameToUse, rowHsRaw);
           const newSpec: Species = {
             id: `sp-${Date.now()}-${mutableSpecies.length + 1}`,
             code: specNameToUse.substring(0, 3).toUpperCase(),
@@ -7316,7 +7362,7 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
             rawSpeciesName: rawPurchaseSpec || undefined,
             scientificName: '',
             category: 'Export Finish',
-            hsCode: String(getFlexibleValue(row, ['hsnsac', 'hscode', 'hsitccode', 'hs', 'sac']) || '03061790'),
+            hsCode: rowHsRaw || '03061790',
             speciesHeadId: inferredHead?.speciesHeadId,
             speciesHeadName: inferredHead?.speciesHeadName,
             active: true
@@ -7326,7 +7372,7 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
           createdSpecies++;
         }
         const speciesId = matchedSpec?.id || mutableSpecies[0]?.id || '';
-        const hsCode = String(getFlexibleValue(row, ['hsnsac', 'hscode', 'hsitccode', 'hs', 'sac']) || matchedSpec?.hsCode || '03061790');
+        const hsCode = rowHsRaw || matchedSpec?.hsCode || '03061790';
 
         const rawCount = String(getFlexibleValue(row, ['piececount', 'count', 'countname']) || '').trim();
         const effectiveSizeLabel = extractedSize || (rawCount && rawCount !== '-' ? rawCount : '');

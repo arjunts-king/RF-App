@@ -236,14 +236,14 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
 
     // 2. Fallback inference by description, species name, or HSN
     const sp = speciesMap.get(l.speciesId);
-    const inferred = inferSpeciesHeadFromName(`${l.productDescription || ''} ${sp?.name || ''}`);
+    const lineHs = (l.hsCode || sp?.hsCode || '').trim();
+    const inferred = inferSpeciesHeadFromName(`${l.productDescription || ''} ${sp?.name || ''}`, lineHs);
     const spHeadId = sp?.speciesHeadId || inferred?.speciesHeadId;
     const spHeadName = (sp?.speciesHeadName || inferred?.speciesHeadName || '').toLowerCase();
     const spNameLower = (sp?.name || '').toLowerCase();
     const descLower = (l.productDescription || '').toLowerCase();
     const spNorm = spNameLower.replace(/[^a-z0-9]/g, '');
     const descNorm = descLower.replace(/[^a-z0-9]/g, '');
-    const lineHs = (l.hsCode || sp?.hsCode || '').trim();
 
     return headIds.some((selectedHeadId) => {
       const headObj = speciesHeads.find((h) => h.id === selectedHeadId);

@@ -144,14 +144,20 @@ export const DEFAULT_PRODUCT_HEAD_MAP: Record<string, { speciesHeadId: string; s
 };
 
 /**
- * Infer a species head from product name
+ * Infer a species head from product name (and optional HS code)
  */
-export function inferSpeciesHeadFromName(productName: string): { speciesHeadId: string; speciesHeadName: string } | null {
+export function inferSpeciesHeadFromName(
+  productName: string,
+  hsCode?: string
+): { speciesHeadId: string; speciesHeadName: string } | null {
   const norm = (productName || '').trim().toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ');
-  if (!norm) return null;
+  const hs = typeof hsCode === 'string' ? hsCode.trim() : '';
+  if (!norm && !hs) return null;
   if (
     norm.includes('ribbon') ||
     norm.includes('ribbion') ||
+    norm.includes('ribon') ||
+    norm.includes('ribion') ||
     norm.includes('savala') ||
     norm.includes('hairtail') ||
     norm.includes('trichiurus') ||
@@ -159,7 +165,8 @@ export function inferSpeciesHeadFromName(productName: string): { speciesHeadId: 
     norm.includes('cutlass') ||
     norm.includes('beltfish') ||
     norm.includes('belt fish') ||
-    norm.includes('scabbard')
+    norm.includes('scabbard') ||
+    hs === '03038930'
   ) {
     return { speciesHeadId: 'sh-001', speciesHeadName: 'Ribbonfish' };
   }
