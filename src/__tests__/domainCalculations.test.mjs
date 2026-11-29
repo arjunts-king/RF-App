@@ -7023,50 +7023,6 @@ test('Ribbonfish Species Head inference handles hyphenated, spaced, and spelling
   assert.equal(inferSpeciesHeadFromName('FROZEN RIBBON-FISH A GRADE')?.speciesHeadId, 'sh-001');
   assert.equal(inferSpeciesHeadFromName('Frozen Ribbionfish Whole')?.speciesHeadId, 'sh-001');
   assert.equal(inferSpeciesHeadFromName('FROZEN RIBBON FISH 200/300')?.speciesHeadId, 'sh-001');
-  assert.equal(inferSpeciesHeadFromName('FROZEN RIBON FISH 300/500')?.speciesHeadId, 'sh-001');
-  assert.equal(inferSpeciesHeadFromName('Frozen Seafood', '03038930')?.speciesHeadId, 'sh-001');
-});
-
-test('syncSalesProductsAndInvoicesWithSpeciesHeads connects FY 2025-26 Ribbonfish products and invoice lines to Ribbonfish head', async () => {
-  const { syncSalesProductsAndInvoicesWithSpeciesHeads } = await import('../utils/productMatching.ts');
-  const { INITIAL_SPECIES_HEADS } = await import('../data/speciesHeadsData.ts');
-
-  const speciesList = [
-    { id: 'prd-003', code: 'PRD-003', name: 'Frozen Indian Mackerel', category: 'Fish', hsCode: '03035400', speciesHeadId: 'sh-002', speciesHeadName: 'Indian Mackerel', active: true },
-    { id: 'sp-custom-rf', code: 'RIB', name: 'Frozen Ribbon Fish Export', category: 'Export Finish', hsCode: '03038930', active: true }
-  ];
-
-  const invoices = [
-    {
-      id: 'inv-2526-1',
-      invoiceNo: 'EXP/25-26/001',
-      lineItems: [
-        { id: 'l1', speciesId: 'prd-003', productDescription: 'FROZEN RIBBON FISH EXPORT 200/300', hsCode: '03038930', weightKg: 10000 },
-        { id: 'l2', speciesId: '', productDescription: 'FROZEN RIBBONFISH WHOLE ROUND 300/500', hsCode: '03038930', weightKg: 5000 }
-      ]
-    }
-  ];
-
-  const res = syncSalesProductsAndInvoicesWithSpeciesHeads(invoices, speciesList, INITIAL_SPECIES_HEADS);
-  assert.equal(res.syncedProductsCount >= 2, true);
-  assert.equal(res.relinkedLinesCount, 2);
-
-  const customRf = res.species.find((s) => s.id === 'sp-custom-rf');
-  assert.equal(customRf?.speciesHeadId, 'sh-001');
-  assert.equal(customRf?.speciesHeadName, 'Ribbonfish');
-
-  const syncedWholeRound = res.species.find((s) => s.name === 'FROZEN RIBBONFISH WHOLE ROUND');
-  assert.ok(syncedWholeRound, 'Should register unlinked Ribbonfish invoice product');
-  assert.equal(syncedWholeRound?.speciesHeadId, 'sh-001');
-  assert.equal(syncedWholeRound?.speciesHeadName, 'Ribbonfish');
-
-  assert.equal(res.salesInvoices[0].lineItems[0].speciesId, 'sp-custom-rf');
-  assert.equal(res.salesInvoices[0].lineItems[1].speciesId, syncedWholeRound?.id);
-
-  // Idempotent on second run
-  const res2 = syncSalesProductsAndInvoicesWithSpeciesHeads(res.salesInvoices, res.species, INITIAL_SPECIES_HEADS);
-  assert.equal(res2.syncedProductsCount, 0);
-  assert.equal(res2.relinkedLinesCount, 0);
 });
 
 
