@@ -38,7 +38,8 @@ import {
 import { normalizePortKey, deduplicatePortsWithInvoices, restoreMissingPorts } from '../utils/portDeduplication';
 import {
   relinkSalesInvoiceLineSpecies,
-  deduplicateSalesProductsWithInvoices
+  deduplicateSalesProductsWithInvoices,
+  recoverPurchaseSpeciesFromAuditLogs
 } from '../utils/productMatching';
 import {
   getDbPrefixForFinancialYear,
@@ -112,7 +113,7 @@ import {
 } from '../utils/salesExcelImport';
 import { computeSettlementReconciliation } from '../utils/collectionAnalysis';
 import { calculatePerpetualInventory } from '../utils/inventoryValuation';
-import { safeSet, getNewerIdbSnapshot, sanitizeAuditValue } from '../utils/storage';
+import { safeSet, getNewerIdbSnapshot, idbGet, sanitizeAuditValue } from '../utils/storage';
 
 interface DataContextType {
   businessSettings: BusinessSettings;
@@ -507,38 +508,60 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
       ? readFyOrMergedList('purchase_species', [], [], false)
       : readStorageList<Species>(`${DB_PREFIX}purchase_species`, []);
 
+    const mergeIntoParsed = (candidates: Species[]) => {
+      const names = new Set(parsed.map((p) => p.name.trim().toLowerCase()));
+      candidates.forEach((sp) => {
+        if (!sp?.name || isSalesExportProduct(sp)) return;
+        const nameKey = sp.name.trim().toLowerCase();
+        if (!names.has(nameKey)) {
+          parsed.push({
+            ...sp,
+            id: sp.id && sp.id.startsWith('spe-pur-') ? sp.id : `spe-pur-${sp.id || Date.now()}`,
+            code: sp.code || `SPE-${String(parsed.length + 1).padStart(3, '0')}`,
+            name: sp.name,
+            rawSpeciesName: sp.rawSpeciesName || sp.name,
+            scientificName: sp.scientificName || '',
+            category: sp.category || 'Fish',
+            active: sp.active !== undefined ? sp.active : true
+          });
+          names.add(nameKey);
+        }
+      });
+    };
+
     // Automatically recover any procurement species that were mistakenly imported into species
     try {
       const salesParsed = isConsolidated
         ? readFyOrMergedList<Species>('species', [], [], false)
         : readStorageList<Species>(`${DB_PREFIX}species`, []);
       if (Array.isArray(salesParsed)) {
-        const names = new Set(parsed.map((p) => p.name.trim().toLowerCase()));
-        salesParsed.forEach((sp) => {
-          if (!isSalesExportProduct(sp) && !names.has(sp.name.trim().toLowerCase())) {
-            parsed.push({
-              id: sp.id.startsWith('spe-pur-') ? sp.id : `spe-pur-${sp.id}`,
-              code: sp.code || `SPE-${String(parsed.length + 1).padStart(3, '0')}`,
-              name: sp.name,
-              rawSpeciesName: sp.name,
-              scientificName: sp.scientificName || '',
-              category: sp.category || 'Fish',
-              active: sp.active !== undefined ? sp.active : true
-            });
-            names.add(sp.name.trim().toLowerCase());
-          }
-        });
+        mergeIntoParsed(salesParsed);
       }
     } catch {}
 
+    // Recover from same-FY audit logs if any purchase species were accidentally cleared
+    try {
+      const sameFyLogs = isConsolidated
+        ? readFyOrMergedList<AuditLog>('audit_logs', [], [], false)
+        : readStorageList<AuditLog>(`${DB_PREFIX}audit_logs`, []);
+      mergeIntoParsed(recoverPurchaseSpeciesFromAuditLogs(sameFyLogs, isSalesExportProduct));
+    } catch {}
+
+    // If still empty in this FY, check the sibling FY's purchase_species and audit_logs
+    if (parsed.length === 0 && !isConsolidated) {
+      try {
+        const otherPrefix = isPreviousFy ? 'seafood_v2_' : 'seafood_fy2526_';
+        const otherPurchaseSpecies = readStorageList<Species>(`${otherPrefix}purchase_species`, []);
+        mergeIntoParsed(otherPurchaseSpecies);
+        if (parsed.length === 0) {
+          const otherLogs = readStorageList<AuditLog>(`${otherPrefix}audit_logs`, []);
+          mergeIntoParsed(recoverPurchaseSpeciesFromAuditLogs(otherLogs, isSalesExportProduct));
+        }
+      } catch {}
+    }
+
     // Ensure standard procurement varieties from INITIAL_PURCHASE_SPECIES are present
-    const existingNames = new Set(parsed.map((p) => p.name.trim().toLowerCase()));
-    INITIAL_PURCHASE_SPECIES.forEach((initSp) => {
-      if (!existingNames.has(initSp.name.trim().toLowerCase()) && !isSalesExportProduct(initSp)) {
-        parsed.push(initSp);
-        existingNames.add(initSp.name.trim().toLowerCase());
-      }
-    });
+    mergeIntoParsed(INITIAL_PURCHASE_SPECIES);
 
     const filtered = parsed
       .filter((sp) => !isSalesExportProduct(sp))
@@ -1336,16 +1359,49 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
             });
           }
         }
-        if (!mutatedKeysRef.current.has('purchase_species') && Array.isArray(idbPurchaseSpecies)) {
-          if (!isPurchasePurged) {
+        if (!mutatedKeysRef.current.has('purchase_species')) {
+          const idbRecovered: Species[] = [];
+          if (Array.isArray(idbPurchaseSpecies)) {
+            idbRecovered.push(...idbPurchaseSpecies.filter((sp) => !isSalesExportProduct(sp)));
+          }
+          // Also check direct IndexedDB store + audit_logs + sibling FY if still empty
+          if (idbRecovered.length === 0 && !isConsolidated) {
+            const otherPrefix = isPreviousFy ? 'seafood_v2_' : 'seafood_fy2526_';
+            const [directIdbPur, directIdbLogs, otherIdbPur, otherIdbLogs] = await Promise.all([
+              idbGet<Species[]>(`${DB_PREFIX}purchase_species`),
+              idbGet<AuditLog[]>(`${DB_PREFIX}audit_logs`),
+              idbGet<Species[]>(`${otherPrefix}purchase_species`),
+              idbGet<AuditLog[]>(`${otherPrefix}audit_logs`)
+            ]);
+            if (Array.isArray(directIdbPur)) {
+              idbRecovered.push(...directIdbPur.filter((sp) => !isSalesExportProduct(sp)));
+            }
+            if (Array.isArray(directIdbLogs)) {
+              idbRecovered.push(...recoverPurchaseSpeciesFromAuditLogs(directIdbLogs, isSalesExportProduct));
+            }
+            if (idbRecovered.length === 0) {
+              if (Array.isArray(otherIdbPur)) {
+                idbRecovered.push(...otherIdbPur.filter((sp) => !isSalesExportProduct(sp)));
+              }
+              if (idbRecovered.length === 0 && Array.isArray(otherIdbLogs)) {
+                idbRecovered.push(...recoverPurchaseSpeciesFromAuditLogs(otherIdbLogs, isSalesExportProduct));
+              }
+            }
+          }
+          if (idbRecovered.length > 0 && !cancelled) {
             setPurchaseSpecies((prev) => {
-              const cleanIdb = idbPurchaseSpecies.filter((sp) => !isSalesExportProduct(sp));
               const existingNames = new Set(prev.map((p) => p.name.trim().toLowerCase()));
-              const toAdd = cleanIdb.filter((c) => !existingNames.has(c.name.trim().toLowerCase()));
+              const toAdd = idbRecovered
+                .filter((c) => c?.name && !isSalesExportProduct(c) && !existingNames.has(c.name.trim().toLowerCase()))
+                .map((sp) => {
+                  if (sp.speciesHeadId && sp.speciesHeadName) return sp;
+                  const inferred = inferSpeciesHeadFromName(`${sp.name || ''} ${sp.rawSpeciesName || ''}`, sp.hsCode);
+                  return inferred
+                    ? { ...sp, speciesHeadId: sp.speciesHeadId || inferred.speciesHeadId, speciesHeadName: sp.speciesHeadName || inferred.speciesHeadName }
+                    : sp;
+                });
               return toAdd.length > 0 ? [...prev, ...toAdd] : prev;
             });
-          } else {
-            safeSet(`${DB_PREFIX}purchase_species`, []);
           }
         }
         if (!mutatedKeysRef.current.has('settings') && idbSettings && typeof idbSettings === 'object') {

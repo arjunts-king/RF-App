@@ -7154,6 +7154,76 @@ test('deduplicateSalesProductsWithInvoices removes Frozen Leather Jacket duplica
   assert.equal(res.salesInvoices[0].lineItems[1].speciesId, 'prd-020');
 });
 
+test('recoverPurchaseSpeciesFromAuditLogs reconstructs created and edited purchase products while excluding deleted and sales items', async () => {
+  const { recoverPurchaseSpeciesFromAuditLogs } = await import('../utils/productMatching.ts');
+  const isSalesExport = (sp) => {
+    const code = (sp?.code || '').toLowerCase();
+    const name = (sp?.name || '').trim().toLowerCase();
+    return code.startsWith('prd-') || name.startsWith('frozen ');
+  };
+
+  const logs = [
+    {
+      id: 'aud-3',
+      userEmail: 'admin@seafood.local',
+      userRole: 'admin',
+      action: 'DELETE',
+      entityName: 'Purchase Species',
+      entityId: 'SPE-002',
+      oldValues: { id: 'spe-pur-2', code: 'SPE-002', name: 'Deleted Fish' },
+      createdAt: '2026-11-30T10:02:00Z'
+    },
+    {
+      id: 'aud-1',
+      userEmail: 'admin@seafood.local',
+      userRole: 'admin',
+      action: 'CREATE',
+      entityName: 'Purchase Species',
+      entityId: 'SPE-001',
+      newValues: { id: 'spe-pur-1', code: 'SPE-001', name: 'Ribbonfish Raw', category: 'Fish', active: true },
+      createdAt: '2026-11-30T10:00:00Z'
+    },
+    {
+      id: 'aud-2',
+      userEmail: 'admin@seafood.local',
+      userRole: 'admin',
+      action: 'CREATE',
+      entityName: 'Purchase Species',
+      entityId: 'SPE-002',
+      newValues: { id: 'spe-pur-2', code: 'SPE-002', name: 'Deleted Fish', category: 'Fish', active: true },
+      createdAt: '2026-11-30T10:00:30Z'
+    },
+    {
+      id: 'aud-4',
+      userEmail: 'admin@seafood.local',
+      userRole: 'admin',
+      action: 'EDIT',
+      entityName: 'Purchase Species',
+      entityId: 'SPE-001',
+      oldValues: { id: 'spe-pur-1', code: 'SPE-001', name: 'Ribbonfish Raw' },
+      newValues: { speciesHeadId: 'sh-001', speciesHeadName: 'Ribbonfish' },
+      createdAt: '2026-11-30T10:03:00Z'
+    },
+    {
+      id: 'aud-5',
+      userEmail: 'admin@seafood.local',
+      userRole: 'admin',
+      action: 'CREATE',
+      entityName: 'Species',
+      entityId: 'PRD-001',
+      newValues: { id: 'prd-001', code: 'PRD-001', name: 'Frozen Ribbonfish HG' },
+      createdAt: '2026-11-30T10:04:00Z'
+    }
+  ];
+
+  const recovered = recoverPurchaseSpeciesFromAuditLogs(logs, isSalesExport);
+  assert.equal(recovered.length, 1);
+  assert.equal(recovered[0].id, 'spe-pur-1');
+  assert.equal(recovered[0].name, 'Ribbonfish Raw');
+  assert.equal(recovered[0].speciesHeadId, 'sh-001');
+  assert.equal(recovered[0].speciesHeadName, 'Ribbonfish');
+});
+
 
 
 

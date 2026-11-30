@@ -1,4 +1,4 @@
-import type { SalesInvoice, Species, SpeciesHead } from '../types/index.ts';
+import type { AuditLog, SalesInvoice, Species, SpeciesHead } from '../types/index.ts';
 import { inferSpeciesHeadFromName } from '../data/speciesHeadsData.ts';
 
 /**
@@ -303,4 +303,74 @@ export function doesSalesLineMatchSpeciesHead(
       (headNorm.length >= 4 && (descNorm.includes(headNorm) || spNorm.includes(headNorm)))
     );
   });
+}
+
+/**
+ * Reconstructs active purchase species from audit log history (CREATE/EDIT/DELETE)
+ * so accidentally purged purchase_species lists can be automatically restored.
+ */
+export function recoverPurchaseSpeciesFromAuditLogs(
+  auditLogs: AuditLog[],
+  isSalesProductFn: (sp: { id?: string; code?: string; name?: string; category?: string }) => boolean
+): Species[] {
+  if (!Array.isArray(auditLogs) || auditLogs.length === 0) return [];
+
+  // Sort oldest -> newest so edits and deletes replay in chronological order
+  const chronological = [...auditLogs].sort((a, b) => {
+    const ta = a?.createdAt ? Date.parse(a.createdAt) : 0;
+    const tb = b?.createdAt ? Date.parse(b.createdAt) : 0;
+    return (Number.isFinite(ta) ? ta : 0) - (Number.isFinite(tb) ? tb : 0);
+  });
+
+  const byId = new Map<string, Species>();
+
+  for (const log of chronological) {
+    if (!log) continue;
+    const entity = (log.entityName || '').trim();
+    if (entity !== 'Purchase Species' && entity !== 'Species') continue;
+
+    const ov = (log.oldValues && typeof log.oldValues === 'object' ? log.oldValues : {}) as Partial<Species>;
+    const nv = (log.newValues && typeof log.newValues === 'object' ? log.newValues : {}) as Partial<Species>;
+
+    if (log.action === 'CREATE') {
+      if (nv.id && nv.name && !isSalesProductFn(nv)) {
+        byId.set(nv.id, {
+          ...nv,
+          id: nv.id,
+          code: nv.code || '',
+          name: nv.name,
+          rawSpeciesName: nv.rawSpeciesName || nv.name,
+          category: nv.category || 'Fish',
+          active: nv.active !== undefined ? nv.active : true
+        } as Species);
+      }
+    } else if (log.action === 'EDIT') {
+      const targetId = nv.id || ov.id;
+      if (!targetId) continue;
+      const prev = byId.get(targetId) || (ov.id ? ov : {});
+      const merged = { ...prev, ...nv, id: targetId } as Partial<Species>;
+      if (merged.name && !isSalesProductFn(merged)) {
+        byId.set(targetId, {
+          ...merged,
+          id: targetId,
+          code: merged.code || '',
+          name: merged.name,
+          rawSpeciesName: merged.rawSpeciesName || merged.name,
+          category: merged.category || 'Fish',
+          active: merged.active !== undefined ? merged.active : true
+        } as Species);
+      }
+    } else if (log.action === 'DELETE') {
+      const targetId = ov.id || nv.id;
+      if (targetId) byId.delete(targetId);
+    }
+  }
+
+  // Deduplicate by normalized name keeping the latest reconstructed entry
+  const byName = new Map<string, Species>();
+  for (const sp of byId.values()) {
+    const key = sp.name.trim().toLowerCase();
+    if (key) byName.set(key, sp);
+  }
+  return Array.from(byName.values());
 }
