@@ -1,4 +1,4 @@
-import type { SalesInvoice, Species } from '../types/index.ts';
+import type { SalesInvoice, Species, SpeciesHead } from '../types/index.ts';
 import { inferSpeciesHeadFromName } from '../data/speciesHeadsData.ts';
 
 /**
@@ -221,4 +221,86 @@ export function deduplicateSalesProductsWithInvoices(
     remappedLinesCount,
     repairedHeadsCount
   };
+}
+
+/**
+ * Shared Species Head line-item matcher used by both the Sales Module Dashboard
+ * and the Performance Module Species-wise Sales Ledger so their Species Head
+ * distributions are 100% in parity.
+ */
+export function doesSalesLineMatchSpeciesHead(
+  line: SalesInvoice['lineItems'][number],
+  headIds: string[],
+  speciesList: Species[],
+  speciesHeads: SpeciesHead[]
+): boolean {
+  if (headIds.length === 0) return true;
+
+  const speciesMap = new Map(speciesList.map((s) => [s.id, s]));
+  const headNameSet = new Set(
+    headIds
+      .map((id) => speciesHeads.find((h) => h.id === id)?.name.trim().toLowerCase())
+      .filter(Boolean) as string[]
+  );
+  const headProducts = speciesList.filter(
+    (s) =>
+      (s.speciesHeadId && headIds.includes(s.speciesHeadId)) ||
+      (s.speciesHeadName && headNameSet.has(s.speciesHeadName.trim().toLowerCase()))
+  );
+  const headProductIdSet = new Set(headProducts.map((s) => s.id));
+
+  const sp = speciesMap.get(line.speciesId);
+  const lineDesc = (line.productDescription || '').trim().toLowerCase();
+  const lineBase = normalizeProductBaseName(lineDesc);
+  const spBase = sp ? normalizeProductBaseName(sp.name) : '';
+  const spMatchesLine =
+    Boolean(spBase) &&
+    (spBase === lineBase || lineBase.startsWith(spBase + ' ') || lineBase.includes(' ' + spBase + ' '));
+  const bestSp = lineDesc ? findBestMatchingSpecies(lineDesc, speciesList) : undefined;
+
+  // 1. Direct product match (respecting bestSp when line was unlinked or mis-linked)
+  if (sp && spMatchesLine && headProductIdSet.has(sp.id)) return true;
+  if ((!sp || !spMatchesLine) && bestSp && headProductIdSet.has(bestSp.id)) return true;
+  if (sp && !lineDesc && headProductIdSet.has(sp.id)) return true;
+
+  // 2. If sp matches the line and explicitly has a different speciesHeadId, do not cross-match
+  if (sp && spMatchesLine && sp.speciesHeadId && !headIds.includes(sp.speciesHeadId)) {
+    return false;
+  }
+
+  // 3. Fallback inference by description, species name, collapsed base name, or HSN
+  const effectiveSp = spMatchesLine ? sp : bestSp || sp;
+  const lineHs = (line.hsCode || effectiveSp?.hsCode || '').trim();
+  const inferred = inferSpeciesHeadFromName(`${line.productDescription || ''} ${effectiveSp?.name || ''}`, lineHs);
+  const spHeadId = effectiveSp?.speciesHeadId || inferred?.speciesHeadId;
+  const spHeadName = (effectiveSp?.speciesHeadName || inferred?.speciesHeadName || '').toLowerCase();
+  const spNameLower = (effectiveSp?.name || '').toLowerCase();
+  const spNorm = spNameLower.replace(/[^a-z0-9]/g, '');
+  const descNorm = lineDesc.replace(/[^a-z0-9]/g, '');
+  const lineCollapsed = lineBase.replace(/\s+/g, '');
+
+  if (
+    !effectiveSp?.speciesHeadId &&
+    lineCollapsed &&
+    headProducts.some((hp) => {
+      const hpCollapsed = normalizeProductBaseName(hp.name).replace(/\s+/g, '');
+      return Boolean(hpCollapsed) && lineCollapsed === hpCollapsed;
+    })
+  ) {
+    return true;
+  }
+
+  return headIds.some((selectedHeadId) => {
+    const headObj = speciesHeads.find((h) => h.id === selectedHeadId);
+    const headNameLower = headObj ? headObj.name.toLowerCase() : '';
+    const headNorm = headNameLower.replace(/[^a-z0-9]/g, '');
+    const hsRibbonfishMatch = (selectedHeadId === 'sh-001' || headNameLower.includes('ribbon')) && lineHs === '03038930';
+    return (
+      spHeadId === selectedHeadId ||
+      hsRibbonfishMatch ||
+      (spHeadName && headNameLower && spHeadName === headNameLower) ||
+      (headNameLower && (lineDesc.includes(headNameLower) || spNameLower.includes(headNameLower))) ||
+      (headNorm.length >= 4 && (descNorm.includes(headNorm) || spNorm.includes(headNorm)))
+    );
+  });
 }

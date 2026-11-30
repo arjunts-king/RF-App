@@ -15,6 +15,7 @@ import {
   resolveSpeciesHead,
 } from '../../utils/performanceHelpers';
 import { getSettledInvoiceShortfallBreakdown } from '../../utils/collectionAnalysis';
+import { doesSalesLineMatchSpeciesHead } from '../../utils/productMatching';
 import { FileSpreadsheet, Printer, ShieldAlert, X, TrendingUp, TrendingDown } from 'lucide-react';
 
 interface LedgerLine {
@@ -256,10 +257,7 @@ export const SpeciesLedgerView: React.FC = () => {
           const matchingLines =
             activeHeadIds.length === 0
               ? lines
-              : lines.filter((l) => {
-                  const resolved = resolveSpeciesHead(l.speciesId, l.productDescription, species, speciesHeads, l.hsCode);
-                  return activeHeadIds.includes(resolved.headId);
-                });
+              : lines.filter((l) => doesSalesLineMatchSpeciesHead(l, activeHeadIds, species, speciesHeads));
           if (matchingLines.length === 0) return null;
 
           if (activeHeadIds.length > 0 && matchingLines.length < lines.length) {
@@ -287,12 +285,8 @@ export const SpeciesLedgerView: React.FC = () => {
             : 1;
 
         const breakdown = getSettledInvoiceShortfallBreakdown(inv);
-        const invRealizedUSD = Math.min(fullUsd, Number(inv.totalRealizedCurrency) || 0);
-        const invUnrealizedUSD = Math.max(0, breakdown.unrealizedBalanceUSD);
-
-        const realizedUSD = Number((invRealizedUSD * ratio).toFixed(2));
-        const unrealizedUSD = Number((invUnrealizedUSD * ratio).toFixed(2));
-        const totalUSD = Number((fullUsd * ratio).toFixed(2));
+        let invRealizedUSD = Math.min(fullUsd, Number(inv.totalRealizedCurrency) || 0);
+        let invUnrealizedUSD = Math.max(0, breakdown.unrealizedBalanceUSD);
 
         const invExRate =
           (inv.exchangeRate || 0) > 0
@@ -300,6 +294,22 @@ export const SpeciesLedgerView: React.FC = () => {
             : invRealizedUSD > 0 && (inv.totalRealizedINR || 0) > 0
             ? inv.totalRealizedINR / invRealizedUSD
             : 84.5;
+
+        // Guard FY 2025-26 imported invoices where totalRealizedINR is populated without totalRealizedCurrency
+        if (invRealizedUSD === 0 && (inv.totalRealizedINR || 0) > 0) {
+          if (inv.realizationStatus === 'Fully Realized') {
+            invRealizedUSD = fullUsd;
+            invUnrealizedUSD = 0;
+          } else if (invExRate > 0) {
+            invRealizedUSD = Math.min(fullUsd, Number(((inv.totalRealizedINR || 0) / invExRate).toFixed(2)));
+            invUnrealizedUSD = Math.max(0, Number((fullUsd - invRealizedUSD).toFixed(2)));
+          }
+        }
+
+        const realizedUSD = Number((invRealizedUSD * ratio).toFixed(2));
+        const unrealizedUSD = Number((invUnrealizedUSD * ratio).toFixed(2));
+        const totalUSD = Number((fullUsd * ratio).toFixed(2));
+
         const invRealizedINR =
           (inv.totalRealizedINR || 0) > 0
             ? inv.totalRealizedINR
@@ -336,7 +346,7 @@ export const SpeciesLedgerView: React.FC = () => {
     const salesUnrealizedINR = salesModuleRows.reduce((s, r) => s + r.unrealizedINR, 0);
     const salesUnrealizedUSD = salesModuleRows.reduce((s, r) => s + r.unrealizedUSD, 0);
     const salesTotal = salesRealizedINR + salesUnrealizedINR;
-    const salesTotalUSD = salesRealizedUSD + salesUnrealizedUSD;
+    const salesTotalUSD = salesModuleRows.reduce((s, r) => s + r.totalUSD, 0);
     const drawbackTotal = scopedSales.reduce((s, r) => s + (r.drawbackReceived || 0), 0);
     const rodtepTotal = scopedSales.reduce((s, r) => s + (r.rodtepReceived || 0), 0);
     const purchaseTotal = scopedPurchases.reduce((s, p) => s + (p.grossPurchaseValue ?? p.purchaseValue ?? 0), 0);
