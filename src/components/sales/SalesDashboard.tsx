@@ -2773,6 +2773,159 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
         )}
       </div>
 
+      {/* ==================================================================== */}
+      {/* FILTERED INVOICES BREAKDOWN (VISIBLE WHENEVER ANY FILTER IS ACTIVE) */}
+      {/* ==================================================================== */}
+      {hasActiveFilter && (() => {
+        const rows = filteredInvoices.map((inv) => {
+          const m = getInvoiceFilteredMetrics(inv);
+          const cust = customerMap.get(inv.consigneeId);
+          const matchingLines = hasLineLevelFilter
+            ? (inv.lineItems || []).filter(doesLineMatchActiveFilters)
+            : (inv.lineItems || []);
+          const productLabels = Array.from(
+            new Set(
+              matchingLines.map(
+                (l) => (speciesMap.get(l.speciesId)?.name || l.productDescription || 'Export Seafood').trim()
+              )
+            )
+          );
+          const exRate =
+            (inv.exchangeRate || 0) > 0
+              ? inv.exchangeRate
+              : m.realizedUsd > 0 && m.realizedInr > 0
+              ? m.realizedInr / m.realizedUsd
+              : 84.5;
+          const salesInr =
+            m.realizedInr > 0
+              ? Number((m.realizedInr + m.outstandingUsd * exRate).toFixed(2))
+              : Number((m.usd * exRate).toFixed(2));
+          return {
+            inv,
+            m,
+            customerName: cust?.name || inv.consigneeName || inv.buyerName || 'Overseas Buyer',
+            productLabels,
+            salesInr
+          };
+        });
+        const sumWeight = rows.reduce((s, r) => s + r.m.weightKg, 0);
+        const sumUsd = rows.reduce((s, r) => s + r.m.usd, 0);
+        const sumSalesInr = rows.reduce((s, r) => s + r.salesInr, 0);
+        const sumRealizedInr = rows.reduce((s, r) => s + r.m.realizedInr, 0);
+
+        return (
+          <div id="filtered-invoices-breakdown" className="bg-white rounded-2xl border border-rose-200/80 p-6 shadow-xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-gray-100">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-base font-extrabold text-ink-900 flex items-center gap-2">
+                    <FileText className="w-5 h-5 text-rose-700" />
+                    Filtered Invoices Breakdown
+                  </h3>
+                  <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-200">
+                    {rows.length} {rows.length === 1 ? 'Invoice' : 'Invoices'}
+                  </span>
+                </div>
+                <p className="text-xs text-ink-500 mt-0.5">
+                  Full invoice-wise quantity, USD, and INR sales values matching the active filter criteria.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-4 text-xs">
+                <div className="px-3 py-1.5 rounded-xl bg-gray-50 border border-gray-200">
+                  <span className="text-ink-500 font-medium">Total Qty: </span>
+                  <strong className="text-ink-900 font-mono">{formatKg(sumWeight)}</strong>
+                </div>
+                <div className="px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200">
+                  <span className="text-blue-700 font-medium">Sales USD: </span>
+                  <strong className="text-blue-950 font-mono">
+                    ${sumUsd.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </strong>
+                </div>
+                <div className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                  <span className="text-emerald-700 font-medium">Sales INR: </span>
+                  <strong className="text-emerald-950 font-mono">{formatINR(sumSalesInr)}</strong>
+                </div>
+              </div>
+            </div>
+
+            {rows.length === 0 ? (
+              <div className="py-10 text-center text-xs text-ink-500">
+                No commercial invoices match the active filter criteria.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-gray-50 border-y border-gray-200 text-ink-700 font-bold">
+                      <th className="py-2.5 px-3 text-left">#</th>
+                      <th className="py-2.5 px-3 text-left">Invoice No.</th>
+                      <th className="py-2.5 px-3 text-left">Date</th>
+                      <th className="py-2.5 px-3 text-left">Buyer / Consignee</th>
+                      <th className="py-2.5 px-3 text-left">Matched Products</th>
+                      <th className="py-2.5 px-3 text-right">Quantity (Kg)</th>
+                      <th className="py-2.5 px-3 text-right">Sales Value (USD)</th>
+                      <th className="py-2.5 px-3 text-right">Sales Value (INR)</th>
+                      <th className="py-2.5 px-3 text-right">Realized (INR)</th>
+                      <th className="py-2.5 px-3 text-center">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {rows.map(({ inv, m, customerName, productLabels, salesInr }, idx) => (
+                      <tr key={inv.id} className="hover:bg-rose-50/30 transition-colors">
+                        <td className="py-2.5 px-3 text-ink-400 font-mono">{idx + 1}</td>
+                        <td className="py-2.5 px-3 font-mono font-bold text-rose-800 whitespace-nowrap">
+                          {inv.invoiceNo}
+                        </td>
+                        <td className="py-2.5 px-3 text-ink-600 whitespace-nowrap">{inv.invoiceDate}</td>
+                        <td className="py-2.5 px-3 font-medium text-ink-900 max-w-[200px] truncate" title={customerName}>
+                          {customerName}
+                        </td>
+                        <td className="py-2.5 px-3 text-ink-600 max-w-[240px]">
+                          <div className="truncate" title={productLabels.join(', ')}>
+                            {productLabels.length > 0 ? productLabels.join(', ') : inv.commodityDescription || 'Export Seafood'}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono font-bold text-ink-900 whitespace-nowrap">
+                          {formatKg(m.weightKg)}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono font-bold text-blue-900 whitespace-nowrap">
+                          ${m.usd.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono font-bold text-ink-900 whitespace-nowrap">
+                          {formatINR(salesInr)}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono font-semibold text-emerald-700 whitespace-nowrap">
+                          {m.realizedInr > 0 ? formatINR(m.realizedInr) : '—'}
+                        </td>
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                          <StatusBadge status={inv.realizationStatus} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="bg-rose-50/60 border-t-2 border-rose-200 font-extrabold text-ink-900">
+                      <td colSpan={5} className="py-3 px-3 text-right uppercase tracking-wider text-[11px]">
+                        Filtered Total ({rows.length} {rows.length === 1 ? 'Invoice' : 'Invoices'})
+                      </td>
+                      <td className="py-3 px-3 text-right font-mono whitespace-nowrap">{formatKg(sumWeight)}</td>
+                      <td className="py-3 px-3 text-right font-mono text-blue-950 whitespace-nowrap">
+                        ${sumUsd.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                      <td className="py-3 px-3 text-right font-mono whitespace-nowrap">{formatINR(sumSalesInr)}</td>
+                      <td className="py-3 px-3 text-right font-mono text-emerald-800 whitespace-nowrap">
+                        {formatINR(sumRealizedInr)}
+                      </td>
+                      <td />
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
       {/* Realization & Settlement Modal for Quick Actions */}
       <RealizationModal
         isOpen={realizationTarget !== null}
