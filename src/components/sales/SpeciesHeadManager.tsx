@@ -37,18 +37,24 @@ const CATEGORIES = [
 
 interface SpeciesHeadManagerProps {
   onNavigate?: (tab: string) => void;
+  mode?: 'sales' | 'purchase';
 }
 
-export const SpeciesHeadManager: React.FC<SpeciesHeadManagerProps> = ({ onNavigate }) => {
+export const SpeciesHeadManager: React.FC<SpeciesHeadManagerProps> = ({ onNavigate, mode = 'sales' }) => {
   const {
     speciesHeads,
     species,
+    purchaseSpecies,
     addSpeciesHead,
     updateSpeciesHead,
     deleteSpeciesHead,
     toggleSpeciesHeadActive,
-    integrateProductsIntoSpeciesHead
+    integrateProductsIntoSpeciesHead,
+    integratePurchaseSpeciesIntoSpeciesHead
   } = useData();
+  const isPurchaseMode = mode === 'purchase';
+  const targetProducts = isPurchaseMode ? purchaseSpecies : species;
+  const integrateFn = isPurchaseMode ? integratePurchaseSpeciesIntoSpeciesHead : integrateProductsIntoSpeciesHead;
   const { permissions } = useAuth();
   const { showToast } = useToast();
 
@@ -80,7 +86,7 @@ export const SpeciesHeadManager: React.FC<SpeciesHeadManagerProps> = ({ onNaviga
   // Grouped products per species head
   const productsByHeadId = useMemo(() => {
     const map = new Map<string, Species[]>();
-    species.forEach((sp) => {
+    targetProducts.forEach((sp) => {
       if (sp.speciesHeadId) {
         const existing = map.get(sp.speciesHeadId) || [];
         existing.push(sp);
@@ -88,12 +94,12 @@ export const SpeciesHeadManager: React.FC<SpeciesHeadManagerProps> = ({ onNaviga
       }
     });
     return map;
-  }, [species]);
+  }, [targetProducts]);
 
   // Unassigned products
   const unassignedProducts = useMemo(() => {
-    return species.filter((sp) => !sp.speciesHeadId);
-  }, [species]);
+    return targetProducts.filter((sp) => !sp.speciesHeadId);
+  }, [targetProducts]);
 
   // Filtered Heads
   const filteredHeads = useMemo(() => {
@@ -118,8 +124,8 @@ export const SpeciesHeadManager: React.FC<SpeciesHeadManagerProps> = ({ onNaviga
 
   // Top Statistics
   const totalHeads = speciesHeads.length;
-  const totalProducts = species.length;
-  const integratedProductsCount = species.filter((sp) => Boolean(sp.speciesHeadId)).length;
+  const totalProducts = targetProducts.length;
+  const integratedProductsCount = targetProducts.filter((sp) => Boolean(sp.speciesHeadId)).length;
   const unassignedCount = unassignedProducts.length;
 
   // Open Add Modal
@@ -164,7 +170,7 @@ export const SpeciesHeadManager: React.FC<SpeciesHeadManagerProps> = ({ onNaviga
         description: formDescription.trim()
       });
       // Also update linked products if edited from this modal
-      integrateProductsIntoSpeciesHead(editingHead.id, formSelectedProductIds);
+      integrateFn(editingHead.id, formSelectedProductIds);
     } else {
       addSpeciesHead({
         code: formCode.trim().toUpperCase(),
@@ -182,7 +188,7 @@ export const SpeciesHeadManager: React.FC<SpeciesHeadManagerProps> = ({ onNaviga
             (h) => h.code.toUpperCase() === formCode.trim().toUpperCase() || h.name.toLowerCase() === formName.trim().toLowerCase()
           );
           if (created) {
-            integrateProductsIntoSpeciesHead(created.id, formSelectedProductIds);
+            integrateFn(created.id, formSelectedProductIds);
           }
         }, 100);
       }
@@ -203,7 +209,7 @@ export const SpeciesHeadManager: React.FC<SpeciesHeadManagerProps> = ({ onNaviga
   // Save Integration Modal
   const handleSaveIntegration = () => {
     if (!integrationModalHead) return;
-    integrateProductsIntoSpeciesHead(integrationModalHead.id, selectedProductIds);
+    integrateFn(integrationModalHead.id, selectedProductIds);
     setIntegrationModalHead(null);
   };
 
@@ -248,9 +254,13 @@ export const SpeciesHeadManager: React.FC<SpeciesHeadManagerProps> = ({ onNaviga
     <div className="space-y-6 max-w-7xl mx-auto pb-12 animate-fade-in">
       {/* Page Header */}
       <PageHeader
-        title="Species head master"
-        subtitle="Group and integrate commercial export products (e.g. Frozen Ribbonfish A Grade, B Grade, C Grade) into a common Species Head (e.g. Ribbonfish) for consolidated commercial analytics."
-        breadcrumbs={['Commercial Sales', 'Species Heads']}
+        title={isPurchaseMode ? 'Purchase Species Heads' : 'Species head master'}
+        subtitle={
+          isPurchaseMode
+            ? 'Group and connect raw purchase species / varieties (e.g. Vannamei, Vannamei HL, Ribbonfish Net, Ribbonfish Hook) under a common Species Head.'
+            : 'Group and integrate commercial export products (e.g. Frozen Ribbonfish A Grade, B Grade, C Grade) into a common Species Head (e.g. Ribbonfish) for consolidated commercial analytics.'
+        }
+        breadcrumbs={isPurchaseMode ? ['Purchase Master', 'Species Heads'] : ['Commercial Sales', 'Species Heads']}
         primaryAction={
           permissions.canManageSalesMasterData || permissions.canManageMasterData
             ? {
@@ -699,7 +709,7 @@ export const SpeciesHeadManager: React.FC<SpeciesHeadManagerProps> = ({ onNaviga
                   type="button"
                   onClick={() => {
                     // Select all visible matching products
-                    const matchingIds = species
+                    const matchingIds = targetProducts
                       .filter((sp) => {
                         if (integrationFilter === 'assigned' && sp.speciesHeadId !== integrationModalHead.id) return false;
                         if (integrationFilter === 'unassigned' && sp.speciesHeadId) return false;
@@ -729,7 +739,7 @@ export const SpeciesHeadManager: React.FC<SpeciesHeadManagerProps> = ({ onNaviga
 
             {/* Products Checklist List */}
             <div className="border border-gray-200 rounded-xl overflow-hidden max-h-96 overflow-y-auto divide-y divide-gray-100">
-              {species
+              {targetProducts
                 .filter((sp) => {
                   if (integrationFilter === 'assigned' && sp.speciesHeadId !== integrationModalHead.id) return false;
                   if (integrationFilter === 'unassigned' && sp.speciesHeadId) return false;

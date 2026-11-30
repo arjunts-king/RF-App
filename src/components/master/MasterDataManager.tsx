@@ -23,8 +23,9 @@ import {
   Download
 } from 'lucide-react';
 import { Supplier, Species, Grade, Size, Count, PurchaseLocation, BankAccount, ExpenseType } from '../../types';
+import { SpeciesHeadManager } from '../sales/SpeciesHeadManager';
 
-type MasterTab = 'suppliers' | 'species' | 'grades' | 'sizes' | 'counts' | 'locations' | 'accounts' | 'expenses';
+type MasterTab = 'suppliers' | 'species' | 'species-heads' | 'grades' | 'sizes' | 'counts' | 'locations' | 'accounts' | 'expenses';
 
 export interface MasterDataManagerProps {
   onNavigate?: (tab: any) => void;
@@ -35,6 +36,7 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({ onNavigate
   const {
     suppliers,
     purchaseSpecies,
+    speciesHeads,
     grades,
     sizes,
     counts,
@@ -294,6 +296,7 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({ onNavigate
   const [spProductForm, setSpProductForm] = useState('Headless Shell-On (HLSO)');
   const [spProcessingType, setSpProcessingType] = useState('Block Frozen');
   const [spHsCode, setSpHsCode] = useState('');
+  const [spSpeciesHeadId, setSpSpeciesHeadId] = useState('');
 
   // Grade form state
   const [grdCode, setGrdCode] = useState('');
@@ -332,6 +335,7 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({ onNavigate
   const tabs: { id: MasterTab; label: string; icon: any; count: number }[] = [
     { id: 'suppliers', label: 'Suppliers', icon: Truck, count: suppliers.length },
     { id: 'species', label: 'Species / Product', icon: Fish, count: purchaseSpecies.length },
+    { id: 'species-heads', label: 'Species Heads', icon: Layers, count: speciesHeads.length },
     { id: 'grades', label: 'Grades', icon: Grid, count: grades.length },
     { id: 'sizes', label: 'Sizes', icon: Scale, count: sizes.length },
     { id: 'counts', label: 'Counts / Pcs', icon: Hash, count: counts.length },
@@ -367,6 +371,7 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({ onNavigate
       setSpProductForm('Headless Shell-On (HLSO)');
       setSpProcessingType('Block Frozen');
       setSpHsCode('');
+      setSpSpeciesHeadId('');
     } else if (activeTab === 'grades') {
       setGrdCode(`GRD-${String(grades.length + 1).padStart(3, '0')}`);
       setGrdName('');
@@ -429,6 +434,7 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({ onNavigate
       setSpProductForm(sp.productForm || 'Headless Shell-On (HLSO)');
       setSpProcessingType(sp.processingType || 'Block Frozen');
       setSpHsCode(sp.hsCode || '');
+      setSpSpeciesHeadId(sp.speciesHeadId || '');
     } else if (activeTab === 'grades') {
       const g = item as Grade;
       setGrdCode(g.code);
@@ -494,6 +500,7 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({ onNavigate
       if (editingId) updateSupplier(editingId, payload);
       else addSupplier(payload);
     } else if (activeTab === 'species') {
+      const matchedHead = speciesHeads.find((h) => h.id === spSpeciesHeadId);
       const payload = {
         code: spCode.trim(),
         name: spName.trim(),
@@ -503,6 +510,8 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({ onNavigate
         productForm: spProductForm.trim(),
         processingType: spProcessingType.trim(),
         hsCode: spHsCode.trim(),
+        speciesHeadId: spSpeciesHeadId || undefined,
+        speciesHeadName: matchedHead ? matchedHead.name : undefined,
         active: true
       };
       if (editingId) updatePurchaseSpecies(editingId, payload);
@@ -543,11 +552,15 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({ onNavigate
         title="Procurement master reference data"
         subtitle="Customizable procurement master lists with referential integrity. Add, edit, or archive your suppliers, raw material species, grades, sizes, wharf locations, and accounts."
         breadcrumbs={['Procurement', 'Master Reference Data']}
-        primaryAction={{
-          label: `Add ${tabs.find((t) => t.id === activeTab)?.label.replace(/s$/, '')}`,
-          onClick: handleOpenAdd,
-          icon: PlusCircle
-        }}
+        primaryAction={
+          activeTab === 'species-heads'
+            ? undefined
+            : {
+                label: `Add ${tabs.find((t) => t.id === activeTab)?.label.replace(/s$/, '')}`,
+                onClick: handleOpenAdd,
+                icon: PlusCircle
+              }
+        }
         secondaryActions={[
           ...(onNavigate
             ? [
@@ -623,6 +636,15 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({ onNavigate
       </div>
 
       {/* MASTER DATA TABLES */}
+      {activeTab === 'species-heads' ? (
+        <SpeciesHeadManager
+          mode="purchase"
+          onNavigate={(tab) => {
+            if (tab === 'species') setActiveTab('species');
+            else if (onNavigate) onNavigate(tab);
+          }}
+        />
+      ) : (
       <div className="bg-white rounded-2xl shadow-xs border border-gray-100 overflow-hidden">
         {/* MOBILE CAROUSEL FOR SUPPLIERS */}
         {activeTab === 'suppliers' && mobileViewMode === 'cards' && (
@@ -909,6 +931,7 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({ onNavigate
                     </th>
                     <th className="py-2.5 px-3">Code</th>
                     <th className="py-2.5 px-3">Species Name</th>
+                    <th className="py-2.5 px-3">Species Head</th>
                     <th className="py-2.5 px-3">Scientific Name</th>
                     <th className="py-2.5 px-3">Category</th>
                     <th className="py-2.5 px-3">Product Form</th>
@@ -938,6 +961,16 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({ onNavigate
                         </td>
                         <td className="py-3 px-3 font-bold text-rose-700">{sp.code}</td>
                       <td className="py-3 px-3 font-bold text-ink-900">{sp.name}</td>
+                      <td className="py-3 px-3">
+                        {sp.speciesHeadName ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-800 border border-rose-200">
+                            <Layers className="w-2.5 h-2.5" />
+                            {sp.speciesHeadName}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-amber-600 italic">Unassigned</span>
+                        )}
+                      </td>
                       <td className="py-3 px-3 italic text-ink-500">{sp.scientificName}</td>
                       <td className="py-3 px-3">{sp.category}</td>
                       <td className="py-3 px-3 text-ink-700 font-medium">{sp.productForm || 'Standard'}</td>
@@ -1389,8 +1422,7 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({ onNavigate
           </div>
         )}
       </div>
-
-      {/* Floating Bulk Action Bar */}
+      )}
       {selectedIds.length > 0 && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 bg-ink-900/95 backdrop-blur-md text-white px-5 py-3 rounded-2xl shadow-2xl border border-white/20 text-xs font-semibold">
           <span className="flex items-center gap-2 pr-3 border-r border-white/20 font-bold text-white">
@@ -1559,6 +1591,24 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({ onNavigate
               <div>
                 <label className="block font-semibold mb-1">Species Name</label>
                 <input type="text" placeholder="e.g. Black Tiger Shrimp" value={spName} onChange={(e) => setSpName(e.target.value)} required className="w-full p-2 bg-gray-50 border rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-semibold mb-1 flex items-center justify-between">
+                  <span>Connected Species Head</span>
+                  <span className="text-[10px] text-rose-600 font-semibold">e.g. Ribbonfish, Vannamei</span>
+                </label>
+                <select
+                  value={spSpeciesHeadId}
+                  onChange={(e) => setSpSpeciesHeadId(e.target.value)}
+                  className="w-full p-2 bg-gray-50 border rounded-lg text-sm font-medium"
+                >
+                  <option value="">-- Select Species Head (Optional) --</option>
+                  {speciesHeads.map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {h.name} ({h.code})
+                    </option>
+                  ))}
+                </select>
               </div>
               <div>
                 <label className="block font-semibold mb-1">Scientific Name</label>

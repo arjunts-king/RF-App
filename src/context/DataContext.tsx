@@ -215,6 +215,7 @@ interface DataContextType {
   deleteSpeciesHead: (id: string) => { success: boolean; message?: string };
   toggleSpeciesHeadActive: (id: string) => void;
   integrateProductsIntoSpeciesHead: (headId: string, productIds: string[]) => void;
+  integratePurchaseSpeciesIntoSpeciesHead: (headId: string, speciesIds: string[]) => void;
   bulkImportSpeciesHeads: (records: Record<string, any>[]) => { added: number; updated: number; errors: string[] };
 
   // Commercial Grade / Size Master Actions (Independent from Purchase Sizes)
@@ -537,7 +538,19 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
       }
     });
 
-    const filtered = parsed.filter((sp) => !isSalesExportProduct(sp));
+    const filtered = parsed
+      .filter((sp) => !isSalesExportProduct(sp))
+      .map((sp) => {
+        if (sp.speciesHeadId && sp.speciesHeadName) return sp;
+        const inferred = inferSpeciesHeadFromName(`${sp.name || ''} ${sp.rawSpeciesName || ''}`, sp.hsCode);
+        return inferred
+          ? {
+              ...sp,
+              speciesHeadId: sp.speciesHeadId || inferred.speciesHeadId,
+              speciesHeadName: sp.speciesHeadName || inferred.speciesHeadName
+            }
+          : sp;
+      });
     persistSafeSet(`${DB_PREFIX}purchase_species`, filtered);
     return filtered;
   });
@@ -1601,7 +1614,24 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
 
   // PURCHASE SPECIES (Procurement raw seafood catch varieties, strictly separate from sales products)
   const addPurchaseSpecies = (spData: Omit<Species, 'id'>) => {
-    const newSpecies: Species = { ...spData, id: `spe-pur-${Date.now()}` };
+    let headId = spData.speciesHeadId;
+    let headName = spData.speciesHeadName;
+    if (headId) {
+      const head = speciesHeads.find((h) => h.id === headId);
+      if (head) headName = head.name;
+    } else {
+      const inferred = inferSpeciesHeadFromName(`${spData.name || ''} ${spData.rawSpeciesName || ''}`, spData.hsCode);
+      if (inferred) {
+        headId = inferred.speciesHeadId;
+        headName = inferred.speciesHeadName;
+      }
+    }
+    const newSpecies: Species = {
+      ...spData,
+      id: `spe-pur-${Date.now()}`,
+      speciesHeadId: headId,
+      speciesHeadName: headName
+    };
     mutatedKeysRef.current.add('purchase_species');
     setPurchaseSpecies((prev) => {
       const next = [...prev, newSpecies];
@@ -1614,13 +1644,23 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
 
   const updatePurchaseSpecies = (id: string, updates: Partial<Species>) => {
     const old = purchaseSpecies.find((s) => s.id === id);
+    const resolvedUpdates: Partial<Species> = { ...updates };
+    if (updates.speciesHeadId !== undefined) {
+      if (updates.speciesHeadId) {
+        const head = speciesHeads.find((h) => h.id === updates.speciesHeadId);
+        resolvedUpdates.speciesHeadName = head ? head.name : updates.speciesHeadName;
+      } else {
+        resolvedUpdates.speciesHeadId = undefined;
+        resolvedUpdates.speciesHeadName = undefined;
+      }
+    }
     mutatedKeysRef.current.add('purchase_species');
     setPurchaseSpecies((prev) => {
-      const next = prev.map((s) => (s.id === id ? { ...s, ...updates } : s));
+      const next = prev.map((s) => (s.id === id ? { ...s, ...resolvedUpdates } : s));
       safeSet(`${DB_PREFIX}purchase_species`, next);
       return next;
     });
-    logAudit('EDIT', 'Purchase Species', old?.code || id, { oldValues: old, newValues: updates });
+    logAudit('EDIT', 'Purchase Species', old?.code || id, { oldValues: old, newValues: resolvedUpdates });
     showToast('Purchase species updated.', 'success');
   };
 
@@ -2438,10 +2478,16 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
     mutatedKeysRef.current.add('species_heads');
     setSpeciesHeads((prev) => prev.map((h) => (h.id === id ? { ...h, ...updates, updatedAt: new Date().toISOString() } : h)));
 
-    // If name changed, synchronize speciesHeadName across all linked products
+    // If name changed, synchronize speciesHeadName across all linked sales & purchase products
     if (updates.name && old && old.name !== updates.name) {
       mutatedKeysRef.current.add('species');
       setSpecies((prev) =>
+        prev.map((sp) =>
+          sp.speciesHeadId === id ? { ...sp, speciesHeadName: updates.name } : sp
+        )
+      );
+      mutatedKeysRef.current.add('purchase_species');
+      setPurchaseSpecies((prev) =>
         prev.map((sp) =>
           sp.speciesHeadId === id ? { ...sp, speciesHeadName: updates.name } : sp
         )
@@ -2462,6 +2508,17 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
       // Unlink products before deletion
       mutatedKeysRef.current.add('species');
       setSpecies((prev) =>
+        prev.map((sp) =>
+          sp.speciesHeadId === id
+            ? { ...sp, speciesHeadId: undefined, speciesHeadName: undefined }
+            : sp
+        )
+      );
+    }
+    const linkedPurchaseProducts = purchaseSpecies.filter((sp) => sp.speciesHeadId === id);
+    if (linkedPurchaseProducts.length > 0) {
+      mutatedKeysRef.current.add('purchase_species');
+      setPurchaseSpecies((prev) =>
         prev.map((sp) =>
           sp.speciesHeadId === id
             ? { ...sp, speciesHeadId: undefined, speciesHeadName: undefined }
@@ -2532,6 +2589,61 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
 
     showToast(
       `Integrated ${productIds.length} product(s) under "${head.name}".`,
+      'success'
+    );
+  };
+
+  const integratePurchaseSpeciesIntoSpeciesHead = (headId: string, speciesIds: string[]) => {
+    if (!permissions.canManageMasterData && !permissions.canManageSalesMasterData) {
+      showToast('Unauthorized: Only Master Accountant and Admin can integrate purchase species.', 'error');
+      return;
+    }
+    const head = speciesHeads.find((h) => h.id === headId);
+    if (!head) {
+      showToast('Species Head not found.', 'error');
+      return;
+    }
+
+    const idSet = new Set(speciesIds);
+    let linkedCount = 0;
+    let unlinkedCount = 0;
+
+    mutatedKeysRef.current.add('purchase_species');
+    setPurchaseSpecies((prev) =>
+      prev.map((sp) => {
+        if (idSet.has(sp.id)) {
+          if (sp.speciesHeadId !== headId) linkedCount++;
+          return {
+            ...sp,
+            speciesHeadId: head.id,
+            speciesHeadName: head.name
+          };
+        } else if (sp.speciesHeadId === headId) {
+          unlinkedCount++;
+          return {
+            ...sp,
+            speciesHeadId: undefined,
+            speciesHeadName: undefined
+          };
+        }
+        return sp;
+      })
+    );
+
+    logAudit('EDIT', 'SpeciesHead', head.name, {
+      newValues: {
+        headId,
+        headName: head.name,
+        module: 'purchase',
+        totalLinked: speciesIds.length,
+        newlyLinked: linkedCount,
+        unlinked: unlinkedCount
+      },
+      changeReason: `Integrated ${speciesIds.length} purchase species under species head "${head.name}"`
+    });
+
+    showToast(
+      `Connected ${speciesIds.length} purchase species under "${head.name}".`,
       'success'
     );
   };
@@ -8455,6 +8567,7 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
     deleteSpeciesHead,
     toggleSpeciesHeadActive,
     integrateProductsIntoSpeciesHead,
+    integratePurchaseSpeciesIntoSpeciesHead,
     bulkImportSpeciesHeads,
 
     addSalesSize,
