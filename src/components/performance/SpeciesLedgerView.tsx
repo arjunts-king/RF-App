@@ -5,7 +5,6 @@ import { useAuth } from '../../context/AuthContext';
 import { PageHeader } from '../common/PageHeader';
 import { PerformanceFilterBar } from './PerformanceFilterBar';
 import {
-  applySharedFiltersToExpenses,
   applySharedFiltersToSales,
   formatINR,
   formatUSD,
@@ -63,13 +62,17 @@ export const SpeciesLedgerView: React.FC = () => {
     ? `${selectedHead.name.toUpperCase()} Sales Ledger`
     : 'CONSOLIDATED ALL SPECIES Sales Ledger';
 
-  // Map purchase speciesId -> speciesHeadId (falling back to name-based resolution)
+  // Map purchase & sales speciesId/code/name/rawSpeciesName -> speciesHeadId (prioritizing explicit Purchase Module Species Head connections)
   const speciesHeadLookup = useMemo(() => {
     const map = new Map<string, string>();
-    [...species, ...purchaseSpecies].forEach((sp) => {
-      const resolved = resolveSpeciesHead(sp.id, sp.name, [...species, ...purchaseSpecies], speciesHeads);
+    const allSp = [...purchaseSpecies, ...species];
+    allSp.forEach((sp) => {
+      const resolved = resolveSpeciesHead(sp.id, sp.name, allSp, speciesHeads, sp.hsCode);
       map.set(sp.id, resolved.headId);
-      if (sp.name) map.set(sp.name.toLowerCase(), resolved.headId);
+      map.set(sp.id.toLowerCase(), resolved.headId);
+      if (sp.code) map.set(sp.code.trim().toLowerCase(), resolved.headId);
+      if (sp.name) map.set(sp.name.trim().toLowerCase(), resolved.headId);
+      if (sp.rawSpeciesName) map.set(sp.rawSpeciesName.trim().toLowerCase(), resolved.headId);
     });
     return map;
   }, [species, purchaseSpecies, speciesHeads]);
@@ -109,47 +112,25 @@ export const SpeciesLedgerView: React.FC = () => {
       .filter((x): x is NonNullable<typeof x> => x !== null);
   }, [performanceSales, filters, selectedHeadId]);
 
-  const scopedExpenses = useMemo(() => {
-    const base = applySharedFiltersToExpenses(performanceExpenses, filters);
-    if (selectedHeadId === 'ALL') return base;
-    return base
-      .map((e) => {
-        const hb = (e.headBreakdown || []).find((h) => h.speciesHeadId === selectedHeadId);
-        if (hb) {
-          const r = hb.splitRatio;
-          return {
-            ...e,
-            lineWeightKg: hb.weightKg,
-            eiaExpense: Number((e.eiaExpense * r).toFixed(2)),
-            cartonExpense: Number((e.cartonExpense * r).toFixed(2)),
-            cover: Number((e.cover * r).toFixed(2)),
-            freight: Number((e.freight * r).toFixed(2)),
-            courier: Number((e.courier * r).toFixed(2)),
-            freezingCharge: Number((e.freezingCharge * r).toFixed(2)),
-            ice: Number((e.ice * r).toFixed(2)),
-            otherExpense: Number((e.otherExpense * r).toFixed(2)),
-            grandTotal: Number((e.grandTotal * r).toFixed(2)),
-          };
-        }
-        return e.speciesHeadId === selectedHeadId ? e : null;
-      })
-      .filter((x): x is NonNullable<typeof x> => x !== null);
-  }, [performanceExpenses, filters, selectedHeadId]);
-
-  // Filtered purchases for the same species head & period
+  // Filtered purchases for the same species head & period (connected to Purchase Module Species Heads)
   const scopedPurchases = useMemo(() => {
+    const allSp = [...purchaseSpecies, ...species];
     return purchases.filter((p) => {
       if (p.isVoided) return false;
-      const headId = speciesHeadLookup.get(p.speciesId) || speciesHeadLookup.get((p.speciesId || '').toLowerCase()) || '__unmapped__';
+      const rawKey = (p.speciesId || '').trim();
+      const headId =
+        speciesHeadLookup.get(rawKey) ||
+        speciesHeadLookup.get(rawKey.toLowerCase()) ||
+        resolveSpeciesHead(rawKey, p.remarks, allSp, speciesHeads).headId;
       if (selectedHeadId !== 'ALL' && headId !== selectedHeadId) return false;
       if (filters.speciesHeadIds.length > 0 && !filters.speciesHeadIds.includes(headId)) return false;
       if (filters.dateFrom && p.purchaseDate < filters.dateFrom) return false;
       if (filters.dateTo && p.purchaseDate > filters.dateTo) return false;
-      if (filters.financialYear && p.financialYear !== filters.financialYear) return false;
+      if (filters.financialYear && p.financialYear && p.financialYear !== filters.financialYear) return false;
       if (filters.month && !p.purchaseDate.startsWith(filters.month)) return false;
       return true;
     });
-  }, [purchases, speciesHeadLookup, selectedHeadId, filters]);
+  }, [purchases, purchaseSpecies, species, speciesHeads, speciesHeadLookup, selectedHeadId, filters]);
 
   // Classify purchase-side expense types (Ice, Transportation, Commission, Other)
   const purchaseExpenseBuckets = useMemo(() => {
@@ -327,6 +308,7 @@ export const SpeciesLedgerView: React.FC = () => {
           invoiceDate: inv.invoiceDate,
           speciesHeadName: headNames.join(' / ') || 'Export Seafood',
           weightKg: matchedWeight,
+          ratio,
           realizedUSD,
           unrealizedUSD,
           totalUSD,
@@ -337,6 +319,72 @@ export const SpeciesLedgerView: React.FC = () => {
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
   }, [salesInvoices, species, speciesHeads, filters, selectedHeadId]);
+
+  const scopedExpenses = useMemo(() => {
+    const activeHeadIds =
+      selectedHeadId !== 'ALL'
+        ? [selectedHeadId]
+        : filters.speciesHeadIds;
+    const base = performanceExpenses.filter((e) => {
+      if (e.isDeleted || e.isVoided) return false;
+      if (filters.dateFrom && e.invoiceDate < filters.dateFrom) return false;
+      if (filters.dateTo && e.invoiceDate > filters.dateTo) return false;
+      if (filters.financialYear && e.financialYear && e.financialYear !== filters.financialYear) return false;
+      if (filters.month && !e.invoiceDate.startsWith(filters.month)) return false;
+      if (filters.customerIds.length > 0 && !filters.customerIds.includes(e.customerId)) return false;
+      if (filters.invoiceNumbers.length > 0 && !filters.invoiceNumbers.includes(e.invoiceNo)) return false;
+      if (filters.portIds && filters.portIds.length > 0) {
+        const matchPort =
+          (e.portOfLoadingId && filters.portIds.includes(e.portOfLoadingId)) ||
+          (e.portOfDischargeId && filters.portIds.includes(e.portOfDischargeId));
+        if (!matchPort) return false;
+      }
+      return true;
+    });
+    if (activeHeadIds.length === 0) return base;
+
+    const salesRatioByInvoice = new Map(salesModuleRows.map((r) => [r.id, { ratio: r.ratio, weightKg: r.weightKg }]));
+
+    return base
+      .map((e) => {
+        const salesSplit = salesRatioByInvoice.get(e.invoiceId);
+        if (salesSplit) {
+          const r = salesSplit.ratio;
+          return {
+            ...e,
+            lineWeightKg: salesSplit.weightKg,
+            eiaExpense: Number((e.eiaExpense * r).toFixed(2)),
+            cartonExpense: Number((e.cartonExpense * r).toFixed(2)),
+            cover: Number((e.cover * r).toFixed(2)),
+            freight: Number((e.freight * r).toFixed(2)),
+            courier: Number((e.courier * r).toFixed(2)),
+            freezingCharge: Number((e.freezingCharge * r).toFixed(2)),
+            ice: Number((e.ice * r).toFixed(2)),
+            otherExpense: Number((e.otherExpense * r).toFixed(2)),
+            grandTotal: Number((e.grandTotal * r).toFixed(2)),
+          };
+        }
+        const hb = (e.headBreakdown || []).find((h) => activeHeadIds.includes(h.speciesHeadId));
+        if (hb) {
+          const r = hb.splitRatio;
+          return {
+            ...e,
+            lineWeightKg: hb.weightKg,
+            eiaExpense: Number((e.eiaExpense * r).toFixed(2)),
+            cartonExpense: Number((e.cartonExpense * r).toFixed(2)),
+            cover: Number((e.cover * r).toFixed(2)),
+            freight: Number((e.freight * r).toFixed(2)),
+            courier: Number((e.courier * r).toFixed(2)),
+            freezingCharge: Number((e.freezingCharge * r).toFixed(2)),
+            ice: Number((e.ice * r).toFixed(2)),
+            otherExpense: Number((e.otherExpense * r).toFixed(2)),
+            grandTotal: Number((e.grandTotal * r).toFixed(2)),
+          };
+        }
+        return activeHeadIds.includes(e.speciesHeadId) ? e : null;
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+  }, [performanceExpenses, filters, selectedHeadId, salesModuleRows]);
 
   const totalKg = useMemo(() => salesModuleRows.reduce((s, r) => s + r.weightKg, 0), [salesModuleRows]);
 

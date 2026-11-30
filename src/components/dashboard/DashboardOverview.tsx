@@ -26,16 +26,18 @@ import {
   Calendar,
   Boxes
 } from 'lucide-react';
+import { inferSpeciesHeadFromName } from '../../data/speciesHeadsData';
 
 interface DashboardOverviewProps {
   onNavigateTab?: (tab: NavTab) => void;
 }
 
 export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigateTab }) => {
-  const { purchases, suppliers, purchaseSpecies, locations, expenseTypes } = useData();
+  const { purchases, suppliers, purchaseSpecies, speciesHeads, locations, expenseTypes } = useData();
 
   // Dashboard Multiple Filters (all combinable)
   const [selectedSupplierIds, setSelectedSupplierIds] = useState<string[]>([]);
+  const [selectedSpeciesHeadIds, setSelectedSpeciesHeadIds] = useState<string[]>([]);
   const [selectedSpeciesIds, setSelectedSpeciesIds] = useState<string[]>([]);
   const [selectedLocationIds, setSelectedLocationIds] = useState<string[]>([]);
   const [dateFilter, setDateFilter] = useState('');
@@ -218,9 +220,45 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
     return 'Raw Material';
   };
 
+  const speciesHeadOptions = useMemo(() => {
+    return speciesHeads.map((h) => {
+      const count = purchaseSpecies.filter((sp) => sp.speciesHeadId === h.id || sp.speciesHeadName === h.name).length;
+      return {
+        id: h.id,
+        label: h.name,
+        subLabel: h.category,
+        badge: `${count} vars`
+      };
+    });
+  }, [speciesHeads, purchaseSpecies]);
+
+  const resolvePurchaseSpeciesHeadId = (p: (typeof purchases)[0]): string | undefined => {
+    const sp = findSpecies(p.speciesId);
+    if (sp?.speciesHeadId) return sp.speciesHeadId;
+    if (sp?.speciesHeadName) {
+      const matched = speciesHeads.find((h) => h.name.trim().toLowerCase() === sp.speciesHeadName!.trim().toLowerCase());
+      if (matched) return matched.id;
+    }
+    const rawLabel = getRawPurchaseSpeciesName(p.speciesId, p).label;
+    const inferred = inferSpeciesHeadFromName(`${sp?.name || ''} ${sp?.rawSpeciesName || ''} ${rawLabel} ${p.speciesId || ''}`, sp?.hsCode);
+    if (inferred) {
+      const matched =
+        speciesHeads.find((h) => h.id === inferred.speciesHeadId) ||
+        speciesHeads.find((h) => h.name.trim().toLowerCase() === inferred.speciesHeadName.trim().toLowerCase());
+      return matched?.id || inferred.speciesHeadId;
+    }
+    return undefined;
+  };
+
   const filteredPurchases = useMemo(() => {
     return purchases.filter((p) => {
       if (p.isVoided) return false;
+
+      // Robust Species Head Filter
+      if (selectedSpeciesHeadIds.length > 0) {
+        const headId = resolvePurchaseSpeciesHeadId(p);
+        if (!headId || !selectedSpeciesHeadIds.includes(headId)) return false;
+      }
 
       // Robust Supplier Filter
       if (selectedSupplierIds.length > 0) {
@@ -322,7 +360,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
 
       return true;
     });
-  }, [purchases, selectedSupplierIds, selectedSpeciesIds, selectedLocationIds, dateFilter, findSpecies, speciesOptions, suppliers, locations]);
+  }, [purchases, selectedSupplierIds, selectedSpeciesHeadIds, selectedSpeciesIds, selectedLocationIds, dateFilter, findSpecies, speciesOptions, suppliers, locations, speciesHeads]);
 
   // Memoized KPI Calculations
   const kpis = useMemo(() => {
@@ -489,14 +527,16 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
     const tags: { label: string; value: string; color?: 'rose' | 'blue' | 'emerald' | 'amber' | 'purple' | 'gray' }[] = [];
     if (dateFilter) tags.push({ label: 'Date', value: dateFilter, color: 'gray' });
     if (selectedSupplierIds.length > 0) tags.push({ label: 'Suppliers', value: `${selectedSupplierIds.length} active`, color: 'rose' });
+    if (selectedSpeciesHeadIds.length > 0) tags.push({ label: 'Species Heads', value: `${selectedSpeciesHeadIds.length} active`, color: 'rose' });
     if (selectedSpeciesIds.length > 0) tags.push({ label: 'Species', value: `${selectedSpeciesIds.length} active`, color: 'blue' });
     if (selectedLocationIds.length > 0) tags.push({ label: 'Harbours', value: `${selectedLocationIds.length} active`, color: 'emerald' });
     return tags;
-  }, [dateFilter, selectedSupplierIds, selectedSpeciesIds, selectedLocationIds]);
+  }, [dateFilter, selectedSupplierIds, selectedSpeciesHeadIds, selectedSpeciesIds, selectedLocationIds]);
 
   const hasActiveFilters = Boolean(
     dateFilter ||
     selectedSupplierIds.length > 0 ||
+    selectedSpeciesHeadIds.length > 0 ||
     selectedSpeciesIds.length > 0 ||
     selectedLocationIds.length > 0
   );
@@ -504,6 +544,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
   const clearAllFilters = () => {
     setDateFilter('');
     setSelectedSupplierIds([]);
+    setSelectedSpeciesHeadIds([]);
     setSelectedSpeciesIds([]);
     setSelectedLocationIds([]);
   };
@@ -584,6 +625,16 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
               icon={Users}
               badgeColor="rose"
               placeholder="Search suppliers..."
+            />
+
+            <MultiSelectFilter
+              label="Species Heads"
+              options={speciesHeadOptions}
+              selectedIds={selectedSpeciesHeadIds}
+              onChange={setSelectedSpeciesHeadIds}
+              icon={Layers}
+              badgeColor="rose"
+              placeholder="Search species heads..."
             />
 
             <MultiSelectFilter
