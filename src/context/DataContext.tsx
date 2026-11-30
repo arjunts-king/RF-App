@@ -449,9 +449,11 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
     const idLower = (sp.id || '').toLowerCase();
     const codeLower = (sp.code || '').toLowerCase();
     const nameLower = (sp.name || '').trim().toLowerCase();
+    // Code prefix 'prd-' is the canonical marker for sales/export products
     if (codeLower.startsWith('prd-')) return true;
     if ((sp.category || '').toLowerCase() === 'export finish') return true;
-    if (sp.speciesHeadId) return true;
+    // NOTE: do NOT use speciesHeadId here — purchase products also carry speciesHeadId
+    // after the Species Head feature was added to the Purchase Master module.
     if (nameLower.startsWith('frozen ')) return true;
     if (nameLower.includes('[whole fish') || nameLower.includes('master carton') || nameLower.includes('boat-landed') || nameLower.includes('b grade')) return true;
     return VERIFIED_SPECIES.some(
