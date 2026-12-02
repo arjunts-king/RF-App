@@ -16,6 +16,7 @@ type SortKey = 'productName' | 'totalQtyKg' | 'totalPurchaseValue';
 export const ProductPurchaseSummaryView: React.FC = () => {
   const {
     purchases,
+    peelingExpenses,
     purchaseSpecies,
     species,
     speciesHeads,
@@ -143,7 +144,15 @@ export const ProductPurchaseSummaryView: React.FC = () => {
       }
 
       const qtyKg = Number(p.weightKg) || 0;
-      const val = Number(p.purchaseValue) || 0;
+      const rawPurchaseVal =
+        p.purchaseValue !== undefined
+          ? Number(p.purchaseValue)
+          : Number(((Number(p.weightKg) || 0) * (Number(p.ratePerKg) || 0)).toFixed(2));
+      const damageAmt = Number(p.damageAmount || 0);
+      const val =
+        p.grossPurchaseValue !== undefined
+          ? Number(p.grossPurchaseValue)
+          : Number(Math.max(0, rawPurchaseVal - damageAmt).toFixed(2));
 
       const key = productName.toLowerCase();
       const headName = headId ? speciesHeads.find((h) => h.id === headId)?.name : undefined;
@@ -162,6 +171,50 @@ export const ProductPurchaseSummaryView: React.FC = () => {
       acc.set(key, cur);
     });
 
+    // For Poovalan and Deepsea, include peeling expenses in the purchase value
+    if (selectedSupplierId === 'ALL' && selectedLocationId === 'ALL') {
+      (peelingExpenses || []).forEach((pe) => {
+        if (pe.isVoided) return;
+        if (pe.date) {
+          if (dateFrom && pe.date < dateFrom) return;
+          if (dateTo && pe.date > dateTo) return;
+        }
+        const productName = resolveProductName(pe.speciesId || '', {
+          speciesId: pe.speciesId,
+          remarks: pe.speciesName,
+        } as (typeof purchases)[0]);
+        const lowName = productName.toLowerCase();
+        if (!lowName.includes('poovalan') && !lowName.includes('deepsea')) return;
+
+        const sp = findSpecies(pe.speciesId);
+        const inferred = inferSpeciesHeadFromName(
+          `${sp?.name || ''} ${sp?.rawSpeciesName || ''} ${productName} ${pe.speciesId || ''}`,
+          sp?.hsCode
+        );
+        const headId =
+          sp?.speciesHeadId ||
+          (sp?.speciesHeadName
+            ? speciesHeads.find((h) => h.name.trim().toLowerCase() === sp.speciesHeadName!.trim().toLowerCase())?.id
+            : undefined) ||
+          inferred?.speciesHeadId;
+        if (selectedHeadId !== 'ALL' && headId !== selectedHeadId) return;
+        if (searchQuery.trim() && !lowName.includes(searchQuery.trim().toLowerCase())) return;
+
+        const key = lowName;
+        const headName = headId ? speciesHeads.find((h) => h.id === headId)?.name : undefined;
+        const cur = acc.get(key) || {
+          productName,
+          speciesHeadName: headName,
+          lotsCount: 0,
+          boxesCount: 0,
+          totalQtyKg: 0,
+          totalPurchaseValue: 0,
+        };
+        cur.totalPurchaseValue += Number(pe.amount) || 0;
+        acc.set(key, cur);
+      });
+    }
+
     const list = Array.from(acc.values()).map((r) => ({
       ...r,
       totalQtyKg: Number(r.totalQtyKg.toFixed(2)),
@@ -176,7 +229,7 @@ export const ProductPurchaseSummaryView: React.FC = () => {
     });
 
     return list;
-  }, [purchases, speciesMap, speciesHeads, selectedHeadId, selectedSupplierId, selectedLocationId, dateFrom, dateTo, searchQuery, sortBy, sortAsc]);
+  }, [purchases, peelingExpenses, speciesMap, speciesHeads, selectedHeadId, selectedSupplierId, selectedLocationId, dateFrom, dateTo, searchQuery, sortBy, sortAsc]);
 
   const totals = useMemo(() => {
     return summaryRows.reduce(
