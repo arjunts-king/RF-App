@@ -292,9 +292,10 @@ export const FullRealizationStatementModal: React.FC<FullRealizationStatementMod
             @media print {
               @page {
                 size: A4 landscape;
-                margin: 8mm;
+                margin: 0;
               }
               body {
+                padding: 8mm !important;
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
               }

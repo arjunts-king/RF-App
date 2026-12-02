@@ -396,6 +396,47 @@ export const FishwiseLedgerView: React.FC = () => {
                 <th className="py-2.5 px-2 print:px-1 text-right">Cumul. Cost</th>
                 <th className="py-2.5 px-2 print:px-1 text-right">Avg Rate</th>
               </tr>
+              <tr className="border-b-2 border-gray-300 font-bold bg-gray-50/90 text-[11px] print:text-[8px]">
+                <td colSpan={4} className="py-3 px-2 print:px-1 uppercase text-ink-800">
+                  Totals &amp; Net Cumulative Position
+                </td>
+                <td className="py-3 px-2 print:px-1 text-right text-sky-950 tabular-nums whitespace-nowrap">
+                  <div>{totalInwardWeightKg > 0 ? `${totalInwardWeightKg.toLocaleString('en-IN')} Kg` : '—'}</div>
+                  {statement.rows.reduce((s, r) => s + (r.boxesCount || 0), 0) > 0 && (
+                    <div className="text-[9px] text-amber-800">
+                      {statement.rows.reduce((s, r) => s + (r.boxesCount || 0), 0).toLocaleString('en-IN')} Boxes
+                    </div>
+                  )}
+                </td>
+                <td className="py-3 px-2 print:px-1 text-right text-amber-800 tabular-nums whitespace-nowrap">
+                  {totalOutwardWeightKg > 0 ? `-${totalOutwardWeightKg.toLocaleString('en-IN')} Kg` : '—'}
+                </td>
+                <td className="py-3 px-2 print:px-1 text-right text-ink-700 tabular-nums whitespace-nowrap">
+                  {statement.weightedAvgPurchaseRate > 0 ? `Avg ₹${statement.weightedAvgPurchaseRate.toFixed(2)}` : ''}
+                </td>
+                <td className="py-3 px-2 print:px-1"></td>
+                <td className="py-3 px-2 print:px-1 text-right text-ink-900 tabular-nums whitespace-nowrap">
+                  {statement.totalPurchaseValue > 0 ? formatINR(statement.totalPurchaseValue) : ''}
+                </td>
+                <td className="py-3 px-2 print:px-1 text-right text-ink-500 tabular-nums whitespace-nowrap">
+                  {statement.totalExpenseValue > 0 ? formatINR(statement.totalExpenseValue) : ''}
+                </td>
+                <td className="py-3 px-2 print:px-1 text-right text-sky-900 font-extrabold tabular-nums whitespace-nowrap">
+                  {formatINR(totalDebits)}
+                </td>
+                <td className="py-3 px-2 print:px-1 text-right text-amber-800 font-extrabold tabular-nums whitespace-nowrap">
+                  {formatINR(totalCredits)}
+                </td>
+                <td className="py-3 px-2 print:px-1 text-right text-ink-900 font-extrabold tabular-nums whitespace-nowrap">
+                  {`${closingWeightKg.toLocaleString('en-IN')} Kg`}
+                </td>
+                <td className="py-3 px-2 print:px-1 text-right text-sky-950 font-extrabold text-sm tabular-nums whitespace-nowrap">
+                  {formatINR(closingCost)}
+                </td>
+                <td className="py-3 px-2 print:px-1 text-right text-sky-800 font-extrabold tabular-nums whitespace-nowrap">
+                  {weightedAvgLandedRate > 0 ? `₹${weightedAvgLandedRate.toFixed(2)}` : '—'}
+                </td>
+              </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 text-ink-900 font-medium">
               {/* Opening Balance Row */}
@@ -576,69 +617,7 @@ export const FishwiseLedgerView: React.FC = () => {
                 })
               )}
             </tbody>
-            <tfoot>
-              <tr className="border-t-2 border-gray-300 font-bold bg-gray-50/90 text-[11px] print:text-[8px]">
-                <td colSpan={4} className="py-3 px-2 print:px-1 uppercase text-ink-800">
-                  Totals &amp; Net Cumulative Position
-                </td>
-                <td className="py-3 px-2 print:px-1 text-right text-sky-950 tabular-nums whitespace-nowrap">
-                  <div>{totalInwardWeightKg > 0 ? `${totalInwardWeightKg.toLocaleString('en-IN')} Kg` : '—'}</div>
-                  {statement.rows.reduce((s, r) => s + (r.boxesCount || 0), 0) > 0 && (
-                    <div className="text-[9px] text-amber-800">
-                      {statement.rows.reduce((s, r) => s + (r.boxesCount || 0), 0).toLocaleString('en-IN')} Boxes
-                    </div>
-                  )}
-                </td>
-                <td className="py-3 px-2 print:px-1 text-right text-amber-800 tabular-nums whitespace-nowrap">
-                  {totalOutwardWeightKg > 0 ? `-${totalOutwardWeightKg.toLocaleString('en-IN')} Kg` : '—'}
-                </td>
-                <td className="py-3 px-2 print:px-1 text-right text-ink-700 tabular-nums whitespace-nowrap">
-                  {statement.weightedAvgPurchaseRate > 0 ? `Avg ₹${statement.weightedAvgPurchaseRate.toFixed(2)}` : ''}
-                </td>
-                <td className="py-3 px-2 print:px-1"></td>
-                <td className="py-3 px-2 print:px-1 text-right text-ink-900 tabular-nums whitespace-nowrap">
-                  {statement.totalPurchaseValue > 0 ? formatINR(statement.totalPurchaseValue) : ''}
-                </td>
-                <td className="py-3 px-2 print:px-1 text-right text-ink-500 tabular-nums whitespace-nowrap">
-                  {statement.totalExpenseValue > 0 ? formatINR(statement.totalExpenseValue) : ''}
-                </td>
-                <td className="py-3 px-2 print:px-1 text-right text-sky-900 font-extrabold tabular-nums whitespace-nowrap">
-                  {formatINR(totalDebits)}
-                </td>
-                <td className="py-3 px-2 print:px-1 text-right text-amber-800 font-extrabold tabular-nums whitespace-nowrap">
-                  {formatINR(totalCredits)}
-                </td>
-                <td className="py-3 px-2 print:px-1 text-right text-ink-900 font-extrabold tabular-nums whitespace-nowrap">
-                  {`${closingWeightKg.toLocaleString('en-IN')} Kg`}
-                </td>
-                <td className="py-3 px-2 print:px-1 text-right text-sky-950 font-extrabold text-sm tabular-nums whitespace-nowrap">
-                  {formatINR(closingCost)}
-                </td>
-                <td className="py-3 px-2 print:px-1 text-right text-sky-800 font-extrabold tabular-nums whitespace-nowrap">
-                  {weightedAvgLandedRate > 0 ? `₹${weightedAvgLandedRate.toFixed(2)}` : '—'}
-                </td>
-              </tr>
-            </tfoot>
           </table>
-        </div>
-
-        {/* Signatures & Seal Section for Print */}
-        <div className="pt-12 flex justify-between items-end text-xs text-ink-500 border-t border-gray-200">
-          <div>
-            <p>Prepared By: Accounts &amp; Costing Dept</p>
-            <p className="mt-8 font-semibold text-ink-900">Authorized Signatory</p>
-            <p className="text-[10px]">{businessSettings.businessName || 'Coastal Marine Traders'}</p>
-          </div>
-          <div className="text-center">
-            <p>Harbour Inspection &amp; QC</p>
-            <p className="mt-8 font-semibold text-ink-900">Procurement In-Charge</p>
-            <p className="text-[10px]">Catch Receiving &amp; Weighment</p>
-          </div>
-          <div className="text-right">
-            <p>Internal Audit Verification</p>
-            <p className="mt-8 font-semibold text-ink-900">Sign &amp; Company Stamp</p>
-            <p className="text-[10px]">{displayName}</p>
-          </div>
         </div>
       </div>
     </div>

@@ -236,9 +236,15 @@ body.reduce-motion .card-liquid-hover:hover {
 
 /* Print styling for clean A4 Supplier Statements */
 @media print {
+  @page {
+    margin: 0;
+  }
+
   body {
     background: white !important;
     color: black !important;
+    padding: 10mm !important;
+    margin: 0 !important;
   }
 
   header, aside, .print\:hidden {

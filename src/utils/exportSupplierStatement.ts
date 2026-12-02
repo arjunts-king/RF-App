@@ -344,6 +344,19 @@ export function buildSupplierLedgerExcelSheetData(
       'Running Balance (INR)'
     ],
     [
+      'TOTALS',
+      '',
+      'Totals & Net Closing Payable Balance',
+      statement.totalWeightKg > 0 ? statement.totalWeightKg : '',
+      '',
+      '',
+      statement.totalPurchaseValue > 0 ? statement.totalPurchaseValue : '',
+      statement.totalExpenseValue > 0 ? statement.totalExpenseValue : '',
+      statement.totalDebits,
+      statement.totalCredits,
+      statement.closingBalance
+    ],
+    [
       '',
       startDate ? formatDDMMYYYY(startDate) : 'Opening',
       'Opening Balance Brought Forward',
@@ -373,20 +386,6 @@ export function buildSupplierLedgerExcelSheetData(
       row.runningBalance
     ]);
   });
-
-  sheetData.push([
-    'TOTALS',
-    '',
-    'Totals & Net Closing Payable Balance',
-    statement.totalWeightKg > 0 ? statement.totalWeightKg : '',
-    '',
-    '',
-    statement.totalPurchaseValue > 0 ? statement.totalPurchaseValue : '',
-    statement.totalExpenseValue > 0 ? statement.totalExpenseValue : '',
-    statement.totalDebits,
-    statement.totalCredits,
-    statement.closingBalance
-  ]);
 
   return sheetData;
 }
@@ -632,27 +631,9 @@ export function buildSupplierLedgerWordTableXml(
       ${headerCellsXml}
     </w:tr>
 
+    ${totalsRowXml}
     ${openingRowXml}
     ${entryRowsXml}
-    ${totalsRowXml}
-
-    <!-- Signatory Row -->
-    <w:tr w:rsidR="00687369">
-      <w:tc>
-        <w:tcPr><w:tcW w:w="4340" w:type="dxa"/><w:gridSpan w:val="5"/><w:shd w:val="clear" w:color="auto" w:fill="FFFFFF"/></w:tcPr>
-        <w:p w14:paraId="${randId()}" w14:textId="77777777" w:rsidR="00687369">
-          <w:pPr><w:rPr><w:color w:val="64748B"/><w:sz w:val="15"/><w:szCs w:val="15"/></w:rPr></w:pPr>
-          <w:r><w:rPr><w:color w:val="64748B"/><w:sz w:val="15"/><w:szCs w:val="15"/></w:rPr><w:t>Prepared By Accounts Dept · Authorized Signatory (${escapeXml(companyName)})</w:t></w:r>
-        </w:p>
-      </w:tc>
-      <w:tc>
-        <w:tcPr><w:tcW w:w="4686" w:type="dxa"/><w:gridSpan w:val="5"/><w:shd w:val="clear" w:color="auto" w:fill="FFFFFF"/></w:tcPr>
-        <w:p w14:paraId="${randId()}" w14:textId="77777777" w:rsidR="00687369">
-          <w:pPr><w:jc w:val="right"/><w:rPr><w:color w:val="64748B"/><w:sz w:val="15"/><w:szCs w:val="15"/></w:rPr></w:pPr>
-          <w:r><w:rPr><w:color w:val="64748B"/><w:sz w:val="15"/><w:szCs w:val="15"/></w:rPr><w:t>Supplier Acknowledgement · Sign &amp; Stamp (${escapeXml(supplier?.name || 'Supplier')})</w:t></w:r>
-        </w:p>
-      </w:tc>
-    </w:tr>
   </w:tbl>
   `;
 }

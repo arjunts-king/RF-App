@@ -546,7 +546,7 @@ export function printPdfReport(
       <style>
         @page {
           size: A4 ${useLandscape ? 'landscape' : 'portrait'};
-          margin: ${useLandscape ? '8mm' : '10mm'};
+          margin: 0;
         }
         * {
           -webkit-print-color-adjust: exact !important;
@@ -672,7 +672,7 @@ export function printPdfReport(
           justify-content: space-between;
         }
         @media print {
-          body { padding: 0; }
+          body { padding: ${useLandscape ? '8mm' : '10mm'} !important; }
         }
       </style>
     </head>

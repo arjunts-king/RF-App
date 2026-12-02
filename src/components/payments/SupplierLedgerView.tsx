@@ -243,6 +243,31 @@ export const SupplierLedgerView: React.FC = () => {
                 <th className="py-2.5 px-2 print:px-1 text-right">Credit (Payments)</th>
                 <th className="py-2.5 px-2 print:px-1 text-right">Balance</th>
               </tr>
+              <tr className="border-b-2 border-gray-300 font-bold bg-gray-50">
+                <td colSpan={2} className="py-3 px-2 print:px-1 uppercase text-ink-700">
+                  Totals &amp; Net Closing Balance
+                </td>
+                <td className="py-3 px-2 print:px-1 text-right text-ink-900 tabular-nums whitespace-nowrap">
+                  {totalWeightKg > 0 ? `${totalWeightKg.toLocaleString('en-IN')} Kg` : ''}
+                </td>
+                <td className="py-3 px-2 print:px-1"></td>
+                <td className="py-3 px-2 print:px-1"></td>
+                <td className="py-3 px-2 print:px-1 text-right text-ink-900 tabular-nums whitespace-nowrap">
+                  {totalPurchaseValue > 0 ? formatINR(totalPurchaseValue) : ''}
+                </td>
+                <td className="py-3 px-2 print:px-1 text-right text-ink-900 tabular-nums whitespace-nowrap">
+                  {totalExpenseValue > 0 ? formatINR(totalExpenseValue) : ''}
+                </td>
+                <td className="py-3 px-2 print:px-1 text-right text-rose-900 tabular-nums whitespace-nowrap">
+                  {formatINR(totalDebits)}
+                </td>
+                <td className="py-3 px-2 print:px-1 text-right text-emerald-700 tabular-nums whitespace-nowrap">
+                  {formatINR(totalCredits)}
+                </td>
+                <td className="py-3 px-2 print:px-1 text-right text-sm sm:text-base text-rose-700 font-extrabold tabular-nums whitespace-nowrap">
+                  {formatINR(closingBalance)}
+                </td>
+              </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 text-ink-900">
               {/* Opening Balance Row */}
@@ -317,48 +342,7 @@ export const SupplierLedgerView: React.FC = () => {
                 </tr>
               ))}
             </tbody>
-            <tfoot>
-              <tr className="border-t-2 border-gray-300 font-bold bg-gray-50">
-                <td colSpan={2} className="py-3 px-2 print:px-1 uppercase text-ink-700">
-                  Totals &amp; Net Closing Balance
-                </td>
-                <td className="py-3 px-2 print:px-1 text-right text-ink-900 tabular-nums whitespace-nowrap">
-                  {totalWeightKg > 0 ? `${totalWeightKg.toLocaleString('en-IN')} Kg` : ''}
-                </td>
-                <td className="py-3 px-2 print:px-1"></td>
-                <td className="py-3 px-2 print:px-1"></td>
-                <td className="py-3 px-2 print:px-1 text-right text-ink-900 tabular-nums whitespace-nowrap">
-                  {totalPurchaseValue > 0 ? formatINR(totalPurchaseValue) : ''}
-                </td>
-                <td className="py-3 px-2 print:px-1 text-right text-ink-900 tabular-nums whitespace-nowrap">
-                  {totalExpenseValue > 0 ? formatINR(totalExpenseValue) : ''}
-                </td>
-                <td className="py-3 px-2 print:px-1 text-right text-rose-900 tabular-nums whitespace-nowrap">
-                  {formatINR(totalDebits)}
-                </td>
-                <td className="py-3 px-2 print:px-1 text-right text-emerald-700 tabular-nums whitespace-nowrap">
-                  {formatINR(totalCredits)}
-                </td>
-                <td className="py-3 px-2 print:px-1 text-right text-sm sm:text-base text-rose-700 font-extrabold tabular-nums whitespace-nowrap">
-                  {formatINR(closingBalance)}
-                </td>
-              </tr>
-            </tfoot>
           </table>
-        </div>
-
-        {/* Signatures & Seal for Print */}
-        <div className="pt-12 flex justify-between items-end text-xs text-ink-500 border-t border-gray-200">
-          <div>
-            <p>Prepared By: Accounts Dept</p>
-            <p className="mt-8 font-semibold text-ink-900">Authorized Signatory</p>
-            <p className="text-[10px]">{businessSettings.businessName || 'Coastal Marine Traders'}</p>
-          </div>
-          <div className="text-right">
-            <p>Supplier Acknowledgement</p>
-            <p className="mt-8 font-semibold text-ink-900">Sign &amp; Stamp</p>
-            <p className="text-[10px]">{selectedSupplier?.name}</p>
-          </div>
         </div>
       </div>
 

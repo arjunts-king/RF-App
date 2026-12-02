@@ -546,6 +546,25 @@ export function buildFishwiseLedgerExcelSheetData(
       'Avg Landed Rate (INR/Kg)'
     ],
     [
+      'TOTALS',
+      '',
+      'SUMMARY',
+      '',
+      '',
+      'Period Totals & Net Position',
+      statement.totalInwardWeightKg > 0 ? statement.totalInwardWeightKg : '',
+      statement.totalOutwardWeightKg > 0 ? statement.totalOutwardWeightKg : '',
+      statement.weightedAvgPurchaseRate > 0 ? statement.weightedAvgPurchaseRate : '',
+      '',
+      statement.totalPurchaseValue > 0 ? statement.totalPurchaseValue : '',
+      statement.totalExpenseValue > 0 ? statement.totalExpenseValue : '',
+      statement.totalDebits,
+      statement.totalCredits,
+      statement.closingWeightKg,
+      statement.closingCost,
+      statement.weightedAvgLandedRate > 0 ? statement.weightedAvgLandedRate : ''
+    ],
+    [
       '',
       startDate ? formatDDMMYYYY(startDate) : 'Opening',
       'OPENING',
@@ -587,26 +606,6 @@ export function buildFishwiseLedgerExcelSheetData(
       row.runningAvgRatePerKg > 0 ? row.runningAvgRatePerKg : ''
     ]);
   });
-
-  sheetData.push([
-    'TOTALS',
-    '',
-    'SUMMARY',
-    '',
-    '',
-    'Period Totals & Net Position',
-    statement.totalInwardWeightKg > 0 ? statement.totalInwardWeightKg : '',
-    statement.totalOutwardWeightKg > 0 ? statement.totalOutwardWeightKg : '',
-    statement.weightedAvgPurchaseRate > 0 ? statement.weightedAvgPurchaseRate : '',
-    '',
-    statement.totalPurchaseValue > 0 ? statement.totalPurchaseValue : '',
-    statement.totalExpenseValue > 0 ? statement.totalExpenseValue : '',
-    statement.totalDebits,
-    statement.totalCredits,
-    statement.closingWeightKg,
-    statement.closingCost,
-    statement.weightedAvgLandedRate > 0 ? statement.weightedAvgLandedRate : ''
-  ]);
 
   return sheetData;
 }
@@ -873,27 +872,9 @@ export function buildFishwiseLedgerWordTableXml(
       ${headerCellsXml}
     </w:tr>
 
+    ${totalsRowXml}
     ${openingRowXml}
     ${entryRowsXml}
-    ${totalsRowXml}
-
-    <!-- Signatory Row -->
-    <w:tr w:rsidR="00687369">
-      <w:tc>
-        <w:tcPr><w:tcW w:w="4500" w:type="dxa"/><w:gridSpan w:val="5"/><w:shd w:val="clear" w:color="auto" w:fill="FFFFFF"/></w:tcPr>
-        <w:p w14:paraId="${randId()}" w14:textId="77777777" w:rsidR="00687369">
-          <w:pPr><w:rPr><w:color w:val="64748B"/><w:sz w:val="15"/><w:szCs w:val="15"/></w:rPr></w:pPr>
-          <w:r><w:rPr><w:color w:val="64748B"/><w:sz w:val="15"/><w:szCs w:val="15"/></w:rPr><w:t>Prepared By Accounts Dept · Authorized Signatory (${escapeXml(companyName)})</w:t></w:r>
-        </w:p>
-      </w:tc>
-      <w:tc>
-        <w:tcPr><w:tcW w:w="4526" w:type="dxa"/><w:gridSpan w:val="5"/><w:shd w:val="clear" w:color="auto" w:fill="FFFFFF"/></w:tcPr>
-        <w:p w14:paraId="${randId()}" w14:textId="77777777" w:rsidR="00687369">
-          <w:pPr><w:jc w:val="right"/><w:rPr><w:color w:val="64748B"/><w:sz w:val="15"/><w:szCs w:val="15"/></w:rPr></w:pPr>
-          <w:r><w:rPr><w:color w:val="64748B"/><w:sz w:val="15"/><w:szCs w:val="15"/></w:rPr><w:t>Quality &amp; Harbour Procurement In-Charge · Seal &amp; Verification</w:t></w:r>
-        </w:p>
-      </w:tc>
-    </w:tr>
   </w:tbl>
   `;
 }
