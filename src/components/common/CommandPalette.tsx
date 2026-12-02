@@ -221,6 +221,15 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       category: 'Purchase Module'
     },
     {
+      id: 'pur-product-summary',
+      title: 'Product-wise Purchase Summary',
+      subtitle: 'Single-window product Qty & Purchase Value with Word & PDF export',
+      module: 'purchase',
+      tab: 'product-summary',
+      icon: Fish,
+      category: 'Purchase Module'
+    },
+    {
       id: 'pur-outstanding',
       title: 'Outstanding Payables & Ageing (180+d)',
       subtitle: 'Ageing buckets, credit risk alerts & overdue dues',

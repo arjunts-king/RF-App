@@ -19,6 +19,7 @@ const PurchasePaymentView = lazy(() => import('./components/purchase/PurchasePay
 const BatchExpenseView = lazy(() => import('./components/purchase/BatchExpenseView').then(m => ({ default: m.BatchExpenseView })));
 const SupplierLedgerView = lazy(() => import('./components/payments/SupplierLedgerView').then(m => ({ default: m.SupplierLedgerView })));
 const FishwiseLedgerView = lazy(() => import('./components/payments/FishwiseLedgerView').then(m => ({ default: m.FishwiseLedgerView })));
+const ProductPurchaseSummaryView = lazy(() => import('./components/purchase/ProductPurchaseSummaryView').then(m => ({ default: m.ProductPurchaseSummaryView })));
 const OutstandingReport = lazy(() => import('./components/payments/OutstandingReport').then(m => ({ default: m.OutstandingReport })));
 const OperationalReportsHub = lazy(() => import('./components/reports/OperationalReportsHub').then(m => ({ default: m.OperationalReportsHub })));
 const DataQualityPanel = lazy(() => import('./components/dashboard/DataQualityPanel').then(m => ({ default: m.DataQualityPanel })));
@@ -412,6 +413,7 @@ const MainLayout: React.FC = () => {
               {activeTab === 'batch-expenses' && <BatchExpenseView />}
               {activeTab === 'payments' && <SupplierLedgerView />}
               {activeTab === 'fish-ledger' && <FishwiseLedgerView />}
+              {activeTab === 'product-summary' && <ProductPurchaseSummaryView />}
               {activeTab === 'outstanding' && <OutstandingReport />}
               {activeTab === 'reports' && <OperationalReportsHub onNavigateTab={(tab) => setActiveTab(tab as NavTab)} />}
               {activeTab === 'data-quality' && <DataQualityPanel />}

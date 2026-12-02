@@ -17,7 +17,8 @@ import {
   FileSpreadsheet,
   RotateCcw,
   CreditCard,
-  Fish
+  Fish,
+  Table
 } from 'lucide-react';
 
 export type NavTab =
@@ -29,6 +30,7 @@ export type NavTab =
   | 'batch-expenses'
   | 'payments'
   | 'fish-ledger'
+  | 'product-summary'
   | 'outstanding'
   | 'reports'
   | 'data-quality'
@@ -115,6 +117,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange }) => {
           icon: Fish,
           badge: 'Catch Ledger',
           desc: 'Species running volume, landed cost & printable statement'
+        },
+        {
+          id: 'product-summary',
+          label: 'Product Purchase Summary',
+          icon: Table,
+          desc: 'Single-window product Qty & Purchase Value with Word & PDF export'
         },
         {
           id: 'outstanding',
