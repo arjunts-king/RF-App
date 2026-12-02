@@ -88,7 +88,19 @@ export const ProductPurchaseSummaryView: React.FC = () => {
         label = extracted ? extracted.charAt(0).toUpperCase() + extracted.slice(1) : 'Raw Material';
       }
     }
-    return label || 'Raw Material';
+    const finalName = label || 'Raw Material';
+    const norm = finalName.toLowerCase().replace(/\s+/g, ' ').trim();
+    if (
+      norm === 'leather jacket' ||
+      norm === 'leather jacket big' ||
+      norm === 'leather jacket small'
+    ) {
+      return 'Leather Jacket';
+    }
+    if (norm === 'loligo squid(w)' || norm === 'loligo squid (w)' || norm === 'loligo squid') {
+      return 'Loligo Squid';
+    }
+    return finalName;
   };
 
   const resolveHeadId = (p: (typeof purchases)[0], productName: string): string | undefined => {
@@ -135,10 +147,12 @@ export const ProductPurchaseSummaryView: React.FC = () => {
         productName,
         speciesHeadName: headName,
         lotsCount: 0,
+        boxesCount: 0,
         totalQtyKg: 0,
         totalPurchaseValue: 0,
       };
       cur.lotsCount += 1;
+      cur.boxesCount = (cur.boxesCount || 0) + (Number(p.boxesCount) || 0);
       cur.totalQtyKg += qtyKg;
       cur.totalPurchaseValue += val;
       acc.set(key, cur);
@@ -392,19 +406,27 @@ export const ProductPurchaseSummaryView: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                summaryRows.map((row) => (
-                  <tr key={row.productName} className="hover:bg-gray-50/70">
-                    <td className="py-2.5 px-3 font-semibold text-ink-900">
-                      {row.productName}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono tabular-nums text-ink-800">
-                      {row.totalQtyKg.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums text-ink-900">
-                      {formatINR(row.totalPurchaseValue)}
-                    </td>
-                  </tr>
-                ))
+                summaryRows.map((row) => {
+                  const isDeepsea = row.productName.toLowerCase().includes('deepsea');
+                  return (
+                    <tr key={row.productName} className="hover:bg-gray-50/70">
+                      <td className="py-2.5 px-3 font-semibold text-ink-900">
+                        {row.productName}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-ink-800">
+                        <div>{row.totalQtyKg.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                        {isDeepsea && row.boxesCount && row.boxesCount > 0 ? (
+                          <div className="text-[11px] font-bold text-amber-700">
+                            {row.boxesCount.toLocaleString('en-IN')} Boxes
+                          </div>
+                        ) : null}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums text-ink-900">
+                        {formatINR(row.totalPurchaseValue)}
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>

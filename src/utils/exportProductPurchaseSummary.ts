@@ -7,6 +7,7 @@ export interface ProductPurchaseSummaryRow {
   productName: string;
   speciesHeadName?: string;
   lotsCount: number;
+  boxesCount?: number;
   totalQtyKg: number;
   totalPurchaseValue: number;
 }
@@ -101,10 +102,15 @@ export async function exportProductPurchaseSummaryToWord(params: {
   const dataRows = rows
     .map((r, idx) => {
       const bg = idx % 2 === 0 ? 'FFFFFF' : 'F8FAFC';
+      const isDeepsea = r.productName.toLowerCase().includes('deepsea');
+      const qtyText =
+        isDeepsea && r.boxesCount && r.boxesCount > 0
+          ? `${formatKgNum(r.totalQtyKg)} (${r.boxesCount.toLocaleString('en-IN')} Boxes)`
+          : formatKgNum(r.totalQtyKg);
       return `
         <w:tr w:rsidR="00687369">
           ${buildCell(W[0], bg, r.productName, { bold: true, colorHex: '0F172A', sizeHalfPt: 17 })}
-          ${buildCell(W[1], bg, formatKgNum(r.totalQtyKg), { align: 'right', colorHex: '0F172A', sizeHalfPt: 17 })}
+          ${buildCell(W[1], bg, qtyText, { align: 'right', colorHex: '0F172A', sizeHalfPt: 17 })}
           ${buildCell(W[2], bg, formatINRNum(r.totalPurchaseValue), { bold: true, align: 'right', colorHex: '0F172A', sizeHalfPt: 17 })}
         </w:tr>
       `;
