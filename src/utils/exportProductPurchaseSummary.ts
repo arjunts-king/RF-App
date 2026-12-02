@@ -9,7 +9,7 @@ export interface ProductPurchaseSummaryRow {
   lotsCount: number;
   boxesCount?: number;
   totalQtyKg: number;
-  totalPurchaseValue: number;
+  totalLandedCost: number;
 }
 
 function escapeXml(str: unknown): string {
@@ -76,11 +76,11 @@ function buildCell(
 export async function exportProductPurchaseSummaryToWord(params: {
   rows: ProductPurchaseSummaryRow[];
   totalQtyKg: number;
-  totalPurchaseValue: number;
+  totalLandedCost: number;
   businessSettings?: BusinessSettings;
   filterSummary?: string;
 }): Promise<void> {
-  const { rows, totalQtyKg, totalPurchaseValue, businessSettings, filterSummary } = params;
+  const { rows, totalQtyKg, totalLandedCost, businessSettings, filterSummary } = params;
   const companyName = businessSettings?.businessName || 'Seafood Purchase & Export';
   const todayStr = formatDDMMYYYY(new Date().toISOString().split('T')[0]);
   const W = [4200, 2300, 2526];
@@ -88,14 +88,14 @@ export async function exportProductPurchaseSummaryToWord(params: {
   const headerCells = [
     buildCell(W[0], '0F172A', 'Product', { bold: true, colorHex: 'FFFFFF', sizeHalfPt: 18 }),
     buildCell(W[1], '0F172A', 'Qty (Kg)', { bold: true, align: 'right', colorHex: 'FFFFFF', sizeHalfPt: 18 }),
-    buildCell(W[2], '0F172A', 'Purchase Value (₹)', { bold: true, align: 'right', colorHex: 'FFFFFF', sizeHalfPt: 18 }),
+    buildCell(W[2], '0F172A', 'Landed Cost (₹)', { bold: true, align: 'right', colorHex: 'FFFFFF', sizeHalfPt: 18 }),
   ].join('');
 
   const totalsRow = `
     <w:tr w:rsidR="00687369">
       ${buildCell(W[0], 'F1F5F9', `TOTALS (${rows.length} Products)`, { bold: true, colorHex: '0F172A', sizeHalfPt: 18 })}
       ${buildCell(W[1], 'F1F5F9', formatKgNum(totalQtyKg), { bold: true, align: 'right', colorHex: '0369A1', sizeHalfPt: 18 })}
-      ${buildCell(W[2], 'FFF1F2', formatINRNum(totalPurchaseValue), { bold: true, align: 'right', colorHex: '9F1239', sizeHalfPt: 18 })}
+      ${buildCell(W[2], 'FFF1F2', formatINRNum(totalLandedCost), { bold: true, align: 'right', colorHex: '9F1239', sizeHalfPt: 18 })}
     </w:tr>
   `;
 
@@ -111,7 +111,7 @@ export async function exportProductPurchaseSummaryToWord(params: {
         <w:tr w:rsidR="00687369">
           ${buildCell(W[0], bg, r.productName, { bold: true, colorHex: '0F172A', sizeHalfPt: 17 })}
           ${buildCell(W[1], bg, qtyText, { align: 'right', colorHex: '0F172A', sizeHalfPt: 17 })}
-          ${buildCell(W[2], bg, formatINRNum(r.totalPurchaseValue), { bold: true, align: 'right', colorHex: '0F172A', sizeHalfPt: 17 })}
+          ${buildCell(W[2], bg, formatINRNum(r.totalLandedCost), { bold: true, align: 'right', colorHex: '0F172A', sizeHalfPt: 17 })}
         </w:tr>
       `;
     })

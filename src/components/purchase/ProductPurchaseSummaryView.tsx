@@ -11,7 +11,7 @@ import { PageHeader } from '../common/PageHeader';
 import { FileText, Printer, Search, RotateCcw, ArrowUpDown } from 'lucide-react';
 import type { Species } from '../../types';
 
-type SortKey = 'productName' | 'totalQtyKg' | 'totalPurchaseValue';
+type SortKey = 'productName' | 'totalQtyKg' | 'totalLandedCost';
 
 export const ProductPurchaseSummaryView: React.FC = () => {
   const {
@@ -149,10 +149,15 @@ export const ProductPurchaseSummaryView: React.FC = () => {
           ? Number(p.purchaseValue)
           : Number(((Number(p.weightKg) || 0) * (Number(p.ratePerKg) || 0)).toFixed(2));
       const damageAmt = Number(p.damageAmount || 0);
-      const val =
+      const netPurchaseVal =
         p.grossPurchaseValue !== undefined
           ? Number(p.grossPurchaseValue)
           : Number(Math.max(0, rawPurchaseVal - damageAmt).toFixed(2));
+      const directExpenses = Number(p.totalExpenses || 0);
+      const landedCost =
+        p.totalCost !== undefined
+          ? Number(p.totalCost)
+          : Number((netPurchaseVal + directExpenses).toFixed(2));
 
       const key = productName.toLowerCase();
       const headName = headId ? speciesHeads.find((h) => h.id === headId)?.name : undefined;
@@ -162,16 +167,16 @@ export const ProductPurchaseSummaryView: React.FC = () => {
         lotsCount: 0,
         boxesCount: 0,
         totalQtyKg: 0,
-        totalPurchaseValue: 0,
+        totalLandedCost: 0,
       };
       cur.lotsCount += 1;
       cur.boxesCount = (cur.boxesCount || 0) + (Number(p.boxesCount) || 0);
       cur.totalQtyKg += qtyKg;
-      cur.totalPurchaseValue += val;
+      cur.totalLandedCost += landedCost;
       acc.set(key, cur);
     });
 
-    // For Poovalan and Deepsea, include peeling expenses in the purchase value
+    // Include peeling expenses in final landed cost
     if (selectedSupplierId === 'ALL' && selectedLocationId === 'ALL') {
       (peelingExpenses || []).forEach((pe) => {
         if (pe.isVoided) return;
@@ -184,7 +189,6 @@ export const ProductPurchaseSummaryView: React.FC = () => {
           remarks: pe.speciesName,
         } as (typeof purchases)[0]);
         const lowName = productName.toLowerCase();
-        if (!lowName.includes('poovalan') && !lowName.includes('deepsea')) return;
 
         const sp = findSpecies(pe.speciesId);
         const inferred = inferSpeciesHeadFromName(
@@ -208,9 +212,9 @@ export const ProductPurchaseSummaryView: React.FC = () => {
           lotsCount: 0,
           boxesCount: 0,
           totalQtyKg: 0,
-          totalPurchaseValue: 0,
+          totalLandedCost: 0,
         };
-        cur.totalPurchaseValue += Number(pe.amount) || 0;
+        cur.totalLandedCost += Number(pe.amount) || 0;
         acc.set(key, cur);
       });
     }
@@ -218,14 +222,14 @@ export const ProductPurchaseSummaryView: React.FC = () => {
     const list = Array.from(acc.values()).map((r) => ({
       ...r,
       totalQtyKg: Number(r.totalQtyKg.toFixed(2)),
-      totalPurchaseValue: Number(r.totalPurchaseValue.toFixed(2)),
+      totalLandedCost: Number(r.totalLandedCost.toFixed(2)),
     }));
 
     list.sort((a, b) => {
       const dir = sortAsc ? 1 : -1;
       if (sortBy === 'productName') return a.productName.localeCompare(b.productName) * dir;
       if (sortBy === 'totalQtyKg') return (a.totalQtyKg - b.totalQtyKg) * dir;
-      return (a.totalPurchaseValue - b.totalPurchaseValue) * dir;
+      return (a.totalLandedCost - b.totalLandedCost) * dir;
     });
 
     return list;
@@ -235,7 +239,7 @@ export const ProductPurchaseSummaryView: React.FC = () => {
     return summaryRows.reduce(
       (s, r) => ({
         qty: s.qty + r.totalQtyKg,
-        value: s.value + r.totalPurchaseValue,
+        value: s.value + r.totalLandedCost,
         lots: s.lots + r.lotsCount,
       }),
       { qty: 0, value: 0, lots: 0 }
@@ -284,7 +288,7 @@ export const ProductPurchaseSummaryView: React.FC = () => {
     exportProductPurchaseSummaryToWord({
       rows: summaryRows,
       totalQtyKg: totals.qty,
-      totalPurchaseValue: totals.value,
+      totalLandedCost: totals.value,
       businessSettings,
       filterSummary: filterSummaryText,
     }).catch((err) => {
@@ -298,7 +302,7 @@ export const ProductPurchaseSummaryView: React.FC = () => {
       <div className="print:hidden">
         <PageHeader
           title="Product-wise Purchase Summary"
-          subtitle="Single-window summary of Product, Total Quantity (Kg), and Total Purchase Value (₹)"
+          subtitle="Single-window summary of Product, Total Quantity (Kg), and Final Landed Cost (₹)"
           breadcrumbs={['Purchase', 'Product Summary']}
           primaryAction={{
             label: 'Download Word',
@@ -433,11 +437,11 @@ export const ProductPurchaseSummaryView: React.FC = () => {
                   </span>
                 </th>
                 <th
-                  onClick={() => toggleSort('totalPurchaseValue')}
+                  onClick={() => toggleSort('totalLandedCost')}
                   className="py-2.5 px-3 text-right cursor-pointer hover:bg-gray-200/60 select-none"
                 >
                   <span className="inline-flex items-center justify-end gap-1">
-                    Purchase Value (₹) <ArrowUpDown className="w-3 h-3 print:hidden" />
+                    Landed Cost (₹) <ArrowUpDown className="w-3 h-3 print:hidden" />
                   </span>
                 </th>
               </tr>
@@ -479,7 +483,7 @@ export const ProductPurchaseSummaryView: React.FC = () => {
                         ) : null}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums text-ink-900">
-                        {formatINR(row.totalPurchaseValue)}
+                        {formatINR(row.totalLandedCost)}
                       </td>
                     </tr>
                   );
