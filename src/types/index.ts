@@ -281,6 +281,22 @@ export interface PurchaseReturn {
   updatedBy?: string;
 }
 
+export interface PeelingExpense {
+  id: string;
+  voucherNo: string; // Sequential: PEEL-0001
+  date: string; // YYYY-MM-DD
+  speciesId: string;
+  speciesName?: string;
+  weightKg?: number;
+  ratePerKg?: number;
+  amount: number;
+  contractorOrRemarks?: string;
+  financialYear?: string;
+  isVoided?: boolean;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 export type AuditAction = 'LOGIN' | 'CREATE' | 'EDIT' | 'VOID' | 'DELETE';
 
 export interface AuditLog {

@@ -33,7 +33,7 @@ interface DashboardOverviewProps {
 }
 
 export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigateTab }) => {
-  const { purchases, suppliers, purchaseSpecies, speciesHeads, locations, expenseTypes } = useData();
+  const { purchases, suppliers, purchaseSpecies, speciesHeads, locations, expenseTypes, peelingExpenses } = useData();
 
   // Dashboard Multiple Filters (all combinable)
   const [selectedSupplierIds, setSelectedSupplierIds] = useState<string[]>([]);
@@ -362,12 +362,46 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
     });
   }, [purchases, selectedSupplierIds, selectedSpeciesHeadIds, selectedSpeciesIds, selectedLocationIds, dateFilter, findSpecies, speciesOptions, suppliers, locations, speciesHeads]);
 
+  // Filtered Peeling Expenses (species-level, excluded if filtering by specific supplier or harbour location)
+  const filteredPeelingExpenses = useMemo(() => {
+    if (selectedSupplierIds.length > 0 || selectedLocationIds.length > 0) return [];
+    return (peelingExpenses || []).filter((pe) => {
+      if (pe.isVoided) return false;
+      if (dateFilter) {
+        if (pe.date !== dateFilter && !pe.date.startsWith(dateFilter)) return false;
+      }
+      if (selectedSpeciesHeadIds.length > 0) {
+        const spObj = findSpecies(pe.speciesId);
+        const headId = spObj?.speciesHeadId;
+        const headObj = headId ? speciesHeads.find((h) => h.id === headId) : undefined;
+        const inferredHead = inferSpeciesHeadFromName(pe.speciesName || spObj?.name || pe.speciesId);
+        const resolvedHeadId = headObj?.id || inferredHead?.speciesHeadId;
+        if (!resolvedHeadId || !selectedSpeciesHeadIds.includes(resolvedHeadId)) return false;
+      }
+      if (selectedSpeciesIds.length > 0) {
+        const spObj = findSpecies(pe.speciesId);
+        const rawLower = (pe.speciesId || '').trim().toLowerCase();
+        const matchesSp = selectedSpeciesIds.some((selId) => {
+          const selLower = selId.trim().toLowerCase();
+          if (rawLower === selLower) return true;
+          if (spObj && (spObj.id.toLowerCase() === selLower || spObj.code.toLowerCase() === selLower || spObj.name.toLowerCase() === selLower)) {
+            return true;
+          }
+          return false;
+        });
+        if (!matchesSp) return false;
+      }
+      return true;
+    });
+  }, [peelingExpenses, selectedSupplierIds, selectedLocationIds, selectedSpeciesHeadIds, selectedSpeciesIds, dateFilter, findSpecies, speciesHeads]);
+
   // Memoized KPI Calculations
   const kpis = useMemo(() => {
     const totalWeight = filteredPurchases.reduce((s, p) => s + getPurchaseDashboardWeightKg(p), 0);
     const totalPurchaseValue = filteredPurchases.reduce((s, p) => s + p.purchaseValue, 0);
-    const totalCost = filteredPurchases.reduce((s, p) => s + p.totalCost, 0);
-    const totalExpenses = filteredPurchases.reduce((s, p) => s + p.totalExpenses, 0);
+    const totalPeelingExpenses = filteredPeelingExpenses.reduce((s, pe) => s + (pe.amount || 0), 0);
+    const totalCost = filteredPurchases.reduce((s, p) => s + p.totalCost, 0) + totalPeelingExpenses;
+    const totalExpenses = filteredPurchases.reduce((s, p) => s + p.totalExpenses, 0) + totalPeelingExpenses;
     const totalOutstanding = filteredPurchases.reduce((s, p) => s + p.balancePayable, 0);
     const totalBoxes = filteredPurchases.reduce((s, p) => s + (p.boxesCount || 0), 0);
 
@@ -386,7 +420,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
       effectiveCostPerKg,
       activeSupplierCount
     };
-  }, [filteredPurchases]);
+  }, [filteredPurchases, filteredPeelingExpenses]);
 
   const {
     totalWeight,
@@ -450,6 +484,21 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
       }
     }
 
+    let totalPeeling = 0;
+    for (const pe of filteredPeelingExpenses) {
+      const amt = pe.amount || 0;
+      if (amt <= 0) continue;
+      totalPeeling += amt;
+      if (pe.speciesId) {
+        const resolvedName = resolveSpeciesName(pe.speciesId);
+        const cur = spAccumulator.get(resolvedName);
+        if (cur) {
+          cur.expenses += amt;
+          cur.cost += amt;
+        }
+      }
+    }
+
     const speciesList = Array.from(spAccumulator.values())
       .filter((d) => d.weight > 0)
       .map((d) => ({
@@ -462,6 +511,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
     const expenseList = expenseTypes
       .map((exp) => ({ name: exp.name, total: expMap.get(exp.id) || 0 }))
       .filter((d) => d.total > 0);
+    if (totalPeeling > 0) {
+      expenseList.push({ name: 'Peeling Expenses', total: totalPeeling });
+    }
 
     const supplierList = suppliers
       .map((supp) => ({ name: supp.name, outstanding: suppMap.get(supp.id) || 0 }))
@@ -472,7 +524,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
       expenseBreakdownData: expenseList,
       supplierOutstandingData: supplierList
     };
-  }, [filteredPurchases, expenseTypes, suppliers, speciesMap, findSpecies, speciesOptions]);
+  }, [filteredPurchases, filteredPeelingExpenses, expenseTypes, suppliers, speciesMap, findSpecies, speciesOptions]);
 
   // Recent Purchases (Strict Requirement 2: supplier, species, weight, total cost, payment status badge)
   const recentPurchases = useMemo(() => {

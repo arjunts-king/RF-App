@@ -12,6 +12,7 @@ import {
   Purchase,
   PaymentRecord,
   PurchaseReturn,
+  PeelingExpense,
   AuditLog,
   AuditAction,
   BusinessSettings,
@@ -136,6 +137,7 @@ interface DataContextType {
   purchases: Purchase[];
   payments: PaymentRecord[];
   purchaseReturns: PurchaseReturn[];
+  peelingExpenses: PeelingExpense[];
   processingEntries: DailyProcessingEntry[];
   salesInvoices: SalesInvoice[];
   auditLogs: AuditLog[];
@@ -311,6 +313,10 @@ interface DataContextType {
   updatePurchaseReturn: (id: string, updates: Partial<PurchaseReturn>, editReason?: string) => { success: boolean; message?: string };
   voidPurchaseReturn: (id: string, voidReason: string) => { success: boolean; message?: string };
   deletePurchaseReturnPermanently: (id: string) => { success: boolean; message?: string };
+
+  // Peeling Expense Actions
+  addPeelingExpense: (data: Omit<PeelingExpense, 'id' | 'voucherNo' | 'createdAt' | 'isVoided'>) => { success: boolean; voucherNo?: string; message?: string };
+  deletePeelingExpense: (id: string) => { success: boolean; message?: string };
 
   // Batch Operations
   recalculateBatch: (batchNo: string) => void;
@@ -795,6 +801,12 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
     if (currentPurchaseVersion !== PURCHASE_DATASET_VERSION) return [];
     const saved = localStorage.getItem(`${DB_PREFIX}purchase_returns`);
     return saved ? JSON.parse(saved) : INITIAL_PURCHASE_RETURNS;
+  });
+
+  const [peelingExpenses, setPeelingExpenses] = useState<PeelingExpense[]>(() => {
+    if (isConsolidated) return readFyOrMergedList('peeling_expenses', [], []);
+    const saved = localStorage.getItem(`${DB_PREFIX}peeling_expenses`);
+    return saved ? JSON.parse(saved) : [];
   });
 
   const [slabTypes, setSlabTypes] = useState<SlabType[]>(() => {
@@ -1499,6 +1511,7 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
   useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}purchases`, purchases); }, [purchases, isIdbReady, isConsolidated]);
   useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}payments`, payments); }, [payments, isIdbReady, isConsolidated]);
   useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}purchase_returns`, purchaseReturns); }, [purchaseReturns, isIdbReady, isConsolidated]);
+  useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}peeling_expenses`, peelingExpenses); }, [peelingExpenses, isIdbReady, isConsolidated]);
   useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}audit_logs`, auditLogs); }, [auditLogs, isIdbReady, isConsolidated]);
   useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}offline_queue`, offlineQueue); }, [offlineQueue, isIdbReady, isConsolidated]);
   useEffect(() => { if (isIdbReady && !isConsolidated) safeSet(`${DB_PREFIX}inventory_items`, inventoryItems); }, [inventoryItems, isIdbReady, isConsolidated]);
@@ -3591,6 +3604,48 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
     setPurchaseReturns((prev) => prev.filter((r) => r.id !== id));
     logAudit('DELETE', 'PurchaseReturn', existing.returnNo, { changeReason: 'Permanently deleted by Owner/Admin' });
     showToast(`Purchase Return ${existing.returnNo} permanently purged.`, 'warning');
+    return { success: true };
+  };
+
+  const addPeelingExpense = (
+    data: Omit<PeelingExpense, 'id' | 'voucherNo' | 'createdAt' | 'isVoided'>
+  ): { success: boolean; voucherNo?: string; message?: string } => {
+    if (!data.speciesId || (Number(data.amount) || 0) <= 0) {
+      showToast('Please select a species and enter a valid peeling expense amount.', 'error');
+      return { success: false, message: 'Invalid species or amount.' };
+    }
+    const maxSeq = peelingExpenses.reduce((max, p) => {
+      const m = p.voucherNo.match(/PEEL-(\d+)/i);
+      return m ? Math.max(max, parseInt(m[1], 10)) : max;
+    }, 0);
+    const voucherNo = `PEEL-${String(maxSeq + 1).padStart(4, '0')}`;
+    const entry: PeelingExpense = {
+      ...data,
+      id: `peel-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      voucherNo,
+      amount: Number((Number(data.amount) || 0).toFixed(2)),
+      weightKg: data.weightKg ? Number(data.weightKg) : undefined,
+      ratePerKg: data.ratePerKg ? Number(data.ratePerKg) : undefined,
+      financialYear: data.financialYear || getIndianFinancialYear(data.date),
+      isVoided: false,
+      createdAt: new Date().toISOString(),
+    };
+    setPeelingExpenses((prev) => [...prev, entry]);
+    logAudit('CREATE', 'PeelingExpense', voucherNo, {
+      changeReason: `Recorded peeling expense ₹${entry.amount} for ${entry.speciesName || entry.speciesId}`,
+    });
+    showToast(`Peeling Expense ${voucherNo} recorded.`, 'success');
+    return { success: true, voucherNo };
+  };
+
+  const deletePeelingExpense = (id: string): { success: boolean; message?: string } => {
+    const existing = peelingExpenses.find((p) => p.id === id);
+    if (!existing) return { success: false, message: 'Peeling expense not found.' };
+    setPeelingExpenses((prev) => prev.filter((p) => p.id !== id));
+    logAudit('DELETE', 'PeelingExpense', existing.voucherNo, {
+      changeReason: `Deleted peeling expense ${existing.voucherNo}`,
+    });
+    showToast(`Peeling Expense ${existing.voucherNo} removed.`, 'warning');
     return { success: true };
   };
 
@@ -8548,6 +8603,7 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
     purchases,
     payments,
     purchaseReturns,
+    peelingExpenses,
     processingEntries,
     salesInvoices,
     auditLogs,
@@ -8666,6 +8722,8 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
     updatePurchaseReturn,
     voidPurchaseReturn,
     deletePurchaseReturnPermanently,
+    addPeelingExpense,
+    deletePeelingExpense,
 
     recalculateBatch,
     recalculateExpenseBatch,
@@ -8742,6 +8800,7 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
     purchases,
     payments,
     purchaseReturns,
+    peelingExpenses,
     processingEntries,
     salesInvoices,
     auditLogs,

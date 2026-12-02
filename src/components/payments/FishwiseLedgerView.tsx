@@ -9,13 +9,16 @@ import {
 } from '../../utils/exportFishwiseStatement';
 import { PageHeader } from '../common/PageHeader';
 import { BentoCard } from '../common/BentoCard';
-import { Printer, FileText, FileSpreadsheet, Fish, RefreshCw } from 'lucide-react';
+import { Printer, FileText, FileSpreadsheet, Fish, RefreshCw, PlusCircle, Trash2, X } from 'lucide-react';
 import type { Species } from '../../types';
 
 export const FishwiseLedgerView: React.FC = () => {
   const {
     purchases,
     purchaseReturns,
+    peelingExpenses,
+    addPeelingExpense,
+    deletePeelingExpense,
     purchaseSpecies,
     species,
     speciesHeads,
@@ -73,6 +76,57 @@ export const FishwiseLedgerView: React.FC = () => {
   const [endDate, setEndDate] = useState<string>('');
   const [selectedSupplierId, setSelectedSupplierId] = useState<string>('ALL');
 
+  // Peeling Expense Modal state
+  const [showPeelingModal, setShowPeelingModal] = useState(false);
+  const [peelDate, setPeelDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [peelSpeciesId, setPeelSpeciesId] = useState<string>('');
+  const [peelWeightKg, setPeelWeightKg] = useState<string>('');
+  const [peelRatePerKg, setPeelRatePerKg] = useState<string>('');
+  const [peelAmount, setPeelAmount] = useState<string>('');
+  const [peelRemarks, setPeelRemarks] = useState<string>('');
+
+  const openPeelingModal = () => {
+    setPeelSpeciesId(
+      selectedSpeciesId !== 'ALL'
+        ? selectedSpeciesId
+        : allSpeciesCombined[0]?.id || ''
+    );
+    setPeelDate(new Date().toISOString().split('T')[0]);
+    setPeelWeightKg('');
+    setPeelRatePerKg('');
+    setPeelAmount('');
+    setPeelRemarks('');
+    setShowPeelingModal(true);
+  };
+
+  const handlePeelWeightOrRateChange = (wStr: string, rStr: string) => {
+    setPeelWeightKg(wStr);
+    setPeelRatePerKg(rStr);
+    const w = parseFloat(wStr);
+    const r = parseFloat(rStr);
+    if (!isNaN(w) && !isNaN(r) && w > 0 && r > 0) {
+      setPeelAmount((w * r).toFixed(2));
+    }
+  };
+
+  const handleSavePeelingExpense = (e: React.FormEvent) => {
+    e.preventDefault();
+    const sp = allSpeciesCombined.find((s) => s.id === peelSpeciesId);
+    const amt = parseFloat(peelAmount) || 0;
+    const res = addPeelingExpense({
+      date: peelDate,
+      speciesId: peelSpeciesId,
+      speciesName: sp?.name || peelSpeciesId,
+      weightKg: parseFloat(peelWeightKg) || undefined,
+      ratePerKg: parseFloat(peelRatePerKg) || undefined,
+      amount: amt,
+      contractorOrRemarks: peelRemarks.trim() || undefined,
+    });
+    if (res.success) {
+      setShowPeelingModal(false);
+    }
+  };
+
   const selectedSpecies = useMemo(() => {
     if (selectedSpeciesId === 'ALL') return undefined;
     return allSpeciesCombined.find((s) => s.id === selectedSpeciesId);
@@ -97,6 +151,7 @@ export const FishwiseLedgerView: React.FC = () => {
         selectedSpecies,
         purchases: filteredPurchases,
         purchaseReturns: filteredReturns,
+        peelingExpenses: selectedSupplierId === 'ALL' ? peelingExpenses : [],
         suppliers,
         locations,
         grades,
@@ -113,6 +168,8 @@ export const FishwiseLedgerView: React.FC = () => {
       selectedSpecies,
       filteredPurchases,
       filteredReturns,
+      peelingExpenses,
+      selectedSupplierId,
       suppliers,
       locations,
       grades,
@@ -174,6 +231,11 @@ export const FishwiseLedgerView: React.FC = () => {
           title="Fish-wise commodity ledger"
           subtitle="Debits record landed catch purchases & expenses; Credits record rejections & debit notes. Reconciles running inventory volume & cost."
           breadcrumbs={['Purchase', 'Fish-wise Ledger']}
+          primaryAction={{
+            label: 'Record Peeling Expense',
+            onClick: openPeelingModal,
+            icon: PlusCircle
+          }}
           secondaryActions={[
             {
               label: 'Download Excel',
@@ -475,7 +537,7 @@ export const FishwiseLedgerView: React.FC = () => {
                 </td>
               </tr>
 
-              {ledgerEntries.length === 0 ? (
+              {ledgerEntries.length === 0 && statement.peelingExpenses.length === 0 ? (
                 <tr>
                   <td colSpan={15} className="py-10 text-center text-ink-500">
                     No transactions recorded for this fish species in the selected period.
@@ -617,10 +679,211 @@ export const FishwiseLedgerView: React.FC = () => {
                   );
                 })
               )}
+
+              {/* Peeling Expenses Section at the end of the Fishwise Ledger Statement */}
+              {statement.peelingExpenses.length > 0 && (
+                <>
+                  <tr className="bg-amber-50/80 border-t-2 border-amber-200">
+                    <td colSpan={15} className="py-2 px-2 print:px-1 text-[10px] font-extrabold uppercase tracking-wider text-amber-900">
+                      Peeling Expenses ({statement.peelingExpenses.length} {statement.peelingExpenses.length === 1 ? 'entry' : 'entries'})
+                    </td>
+                  </tr>
+                  {statement.peelingExpenses.map((pe) => {
+                    const formattedDate = pe.date ? pe.date.split('-').reverse().join('-') : '';
+                    return (
+                      <tr key={pe.id} className="bg-amber-50/30 hover:bg-amber-50/60">
+                        <td className="py-2.5 px-2 print:px-1 font-bold">
+                          <div className="flex items-center gap-1.5 whitespace-nowrap">
+                            <span className="text-amber-800">{pe.voucherNo}</span>
+                            <span className="px-1.5 py-0.5 text-[9px] print:text-[7px] font-bold rounded bg-amber-100 text-amber-800 border border-amber-200 uppercase">
+                              Peeling
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (window.confirm(`Delete peeling expense ${pe.voucherNo}?`)) {
+                                  deletePeelingExpense(pe.id);
+                                }
+                              }}
+                              className="print:hidden p-0.5 text-ink-400 hover:text-rose-600"
+                              title="Delete peeling expense"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                          {pe.contractorOrRemarks && (
+                            <div className="text-[10px] print:text-[7.5px] font-normal text-ink-500 mt-0.5 leading-snug">
+                              {pe.contractorOrRemarks}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-2 print:px-1 whitespace-nowrap text-ink-700">{formattedDate}</td>
+                        <td className="py-2.5 px-2 print:px-1">
+                          <div className="font-semibold text-ink-900 whitespace-nowrap">Peeling Charges</div>
+                          <div className="text-[10px] print:text-[7.5px] text-ink-500">{pe.speciesName || displayName}</div>
+                        </td>
+                        <td className="py-2.5 px-2 print:px-1 text-ink-500">Peeling</td>
+                        <td className="py-2.5 px-2 print:px-1 text-right whitespace-nowrap tabular-nums text-ink-700">
+                          {pe.weightKg ? `${pe.weightKg.toLocaleString('en-IN')} Kg` : ''}
+                        </td>
+                        <td className="py-2.5 px-2 print:px-1"></td>
+                        <td className="py-2.5 px-2 print:px-1"></td>
+                        <td className="py-2.5 px-2 print:px-1 text-right whitespace-nowrap tabular-nums text-ink-500">
+                          {pe.ratePerKg ? formatINR(pe.ratePerKg) : ''}
+                        </td>
+                        <td className="py-2.5 px-2 print:px-1"></td>
+                        <td className="py-2.5 px-2 print:px-1 text-right whitespace-nowrap tabular-nums font-bold text-amber-800">
+                          {formatINR(pe.amount)}
+                        </td>
+                        <td className="py-2.5 px-2 print:px-1 text-right whitespace-nowrap tabular-nums font-bold text-sky-900">
+                          {formatINR(pe.amount)}
+                        </td>
+                        <td className="py-2.5 px-2 print:px-1"></td>
+                        <td className="py-2.5 px-2 print:px-1 text-right font-bold whitespace-nowrap text-ink-900 tabular-nums">
+                          {`${closingWeightKg.toLocaleString('en-IN')} Kg`}
+                        </td>
+                        <td className="py-2.5 px-2 print:px-1 text-right font-bold whitespace-nowrap text-ink-900 tabular-nums">
+                          {formatINR(closingCost)}
+                        </td>
+                        <td className="py-2.5 px-2 print:px-1 text-right font-semibold whitespace-nowrap text-ink-700 tabular-nums">
+                          {weightedAvgLandedRate > 0 ? `₹${weightedAvgLandedRate.toFixed(2)}` : '—'}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  <tr className="bg-amber-100/60 font-bold border-t border-amber-300 text-[11px] print:text-[8px]">
+                    <td colSpan={9} className="py-2.5 px-2 print:px-1 uppercase text-amber-950">
+                      Total Peeling Expenses
+                    </td>
+                    <td className="py-2.5 px-2 print:px-1 text-right text-amber-900 tabular-nums whitespace-nowrap">
+                      {formatINR(statement.totalPeelingExpense)}
+                    </td>
+                    <td className="py-2.5 px-2 print:px-1 text-right text-sky-900 tabular-nums whitespace-nowrap">
+                      {formatINR(statement.totalPeelingExpense)}
+                    </td>
+                    <td colSpan={4}></td>
+                  </tr>
+                </>
+              )}
             </tbody>
           </table>
         </div>
       </div>
+
+      {/* Record Peeling Expense Modal */}
+      {showPeelingModal && (
+        <div className="fixed inset-0 z-50 bg-ink-900/40 backdrop-blur-xs flex items-center justify-center p-4 print:hidden">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-gray-100">
+            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-ink-900">Record Peeling Expense</h3>
+                <p className="text-xs text-ink-500">Added to Fish-wise Ledger &amp; Dashboard Direct Expenses</p>
+              </div>
+              <button onClick={() => setShowPeelingModal(false)} className="text-ink-400 hover:text-ink-900">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSavePeelingExpense} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-ink-700 mb-1">Fish / Species *</label>
+                <select
+                  required
+                  value={peelSpeciesId}
+                  onChange={(e) => setPeelSpeciesId(e.target.value)}
+                  className="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-xl font-semibold focus:bg-white focus:border-sky-500 outline-none"
+                >
+                  {allSpeciesCombined.map((sp) => (
+                    <option key={sp.id} value={sp.id}>
+                      {sp.name} ({sp.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-ink-700 mb-1">Date *</label>
+                  <input
+                    type="date"
+                    required
+                    value={peelDate}
+                    onChange={(e) => setPeelDate(e.target.value)}
+                    className="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-xl font-medium focus:bg-white focus:border-sky-500 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-ink-700 mb-1">Peeled Weight (Kg)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="Optional"
+                    value={peelWeightKg}
+                    onChange={(e) => handlePeelWeightOrRateChange(e.target.value, peelRatePerKg)}
+                    className="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-xl font-medium focus:bg-white focus:border-sky-500 outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-ink-700 mb-1">Rate / Kg (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="Optional"
+                    value={peelRatePerKg}
+                    onChange={(e) => handlePeelWeightOrRateChange(peelWeightKg, e.target.value)}
+                    className="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-xl font-medium focus:bg-white focus:border-sky-500 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-ink-700 mb-1">Total Amount (₹) *</label>
+                  <input
+                    type="number"
+                    required
+                    min="0.01"
+                    step="0.01"
+                    placeholder="0.00"
+                    value={peelAmount}
+                    onChange={(e) => setPeelAmount(e.target.value)}
+                    className="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-xl font-bold text-ink-900 focus:bg-white focus:border-sky-500 outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-ink-700 mb-1">Contractor / Remarks</label>
+                <input
+                  type="text"
+                  placeholder="e.g., Peeling contractor, batch note..."
+                  value={peelRemarks}
+                  onChange={(e) => setPeelRemarks(e.target.value)}
+                  className="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-xl font-medium focus:bg-white focus:border-sky-500 outline-none"
+                />
+              </div>
+
+              <div className="pt-3 border-t border-gray-100 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPeelingModal(false)}
+                  className="px-4 py-2 font-bold text-ink-600 bg-gray-100 rounded-xl"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 font-bold text-white bg-sky-600 hover:bg-sky-700 rounded-xl"
+                >
+                  Save Peeling Expense
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

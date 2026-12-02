@@ -10,7 +10,8 @@ import type {
   Grade,
   Size,
   Count,
-  BusinessSettings
+  BusinessSettings,
+  PeelingExpense
 } from '../types/index.ts';
 import { SAMPLE_DOCX_TEMPLATE_BASE64 } from './sampleDocxTemplateBase64.ts';
 import { formatDDMMYYYY } from './exportWordInvoice.ts';
@@ -62,6 +63,8 @@ export interface FishwiseLedgerStatementResult {
   weightedAvgPurchaseRate: number;
   weightedAvgLandedRate: number;
   totalLotsCount: number;
+  peelingExpenses: PeelingExpense[];
+  totalPeelingExpense: number;
 }
 
 export interface BuildFishwiseLedgerParams {
@@ -69,6 +72,7 @@ export interface BuildFishwiseLedgerParams {
   selectedSpecies?: Species | SpeciesHead;
   purchases: Purchase[];
   purchaseReturns?: PurchaseReturn[];
+  peelingExpenses?: PeelingExpense[];
   suppliers?: Supplier[];
   locations?: PurchaseLocation[];
   grades?: Grade[];
@@ -209,6 +213,7 @@ export function buildFishwiseLedgerStatement(
     selectedSpecies,
     purchases,
     purchaseReturns = [],
+    peelingExpenses = [],
     suppliers = [],
     locations = [],
     grades = [],
@@ -241,6 +246,13 @@ export function buildFishwiseLedgerStatement(
     if (ret.isVoided) return false;
     if (targetId === 'ALL') return true;
     return matchesFishSpecies(ret.speciesId, targetId, selectedSpecies, ret.detailedReason, allSpeciesCombined);
+  });
+
+  // Filter peeling expenses for target species (excluding voided)
+  const matchedPeelingAll = peelingExpenses.filter((pe) => {
+    if (pe.isVoided) return false;
+    if (targetId === 'ALL') return true;
+    return matchesFishSpecies(pe.speciesId, targetId, selectedSpecies, pe.speciesName, allSpeciesCombined);
   });
 
   interface RawFishEvent {
@@ -396,7 +408,24 @@ export function buildFishwiseLedgerStatement(
         }
       }
     });
+    matchedPeelingAll.forEach((pe) => {
+      if (pe.date < startDate) {
+        openingCost += Number(pe.amount || 0);
+      }
+    });
   }
+
+  const matchedPeeling = matchedPeelingAll
+    .filter((pe) => {
+      if (startDate && pe.date < startDate) return false;
+      if (endDate && pe.date > endDate) return false;
+      return true;
+    })
+    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+  const totalPeelingExpense = Number(
+    matchedPeeling.reduce((s, pe) => s + Number(pe.amount || 0), 0).toFixed(2)
+  );
 
   openingWeightKg = Number(openingWeightKg.toFixed(2));
   openingCost = Number(openingCost.toFixed(2));
@@ -452,9 +481,9 @@ export function buildFishwiseLedgerStatement(
   const totalOutwardWeightKg = Number(rows.reduce((s, r) => s + (r.outwardWeightKg || 0), 0).toFixed(2));
   const netTotalWeightKg = Number((totalInwardWeightKg - totalOutwardWeightKg).toFixed(2));
   const totalPurchaseValue = Number(rows.reduce((s, r) => s + (r.purchaseValue || 0), 0).toFixed(2));
-  const totalExpenseValue = Number(rows.reduce((s, r) => s + (r.expenseValue || 0), 0).toFixed(2));
+  const totalExpenseValue = Number((rows.reduce((s, r) => s + (r.expenseValue || 0), 0) + totalPeelingExpense).toFixed(2));
   const totalDamageAmount = Number(rows.reduce((s, r) => s + (r.damageAmount || 0), 0).toFixed(2));
-  const totalDebits = Number(rows.reduce((s, r) => s + r.landedCost, 0).toFixed(2));
+  const totalDebits = Number((rows.reduce((s, r) => s + r.landedCost, 0) + totalPeelingExpense).toFixed(2));
   const totalCredits = Number(rows.reduce((s, r) => s + r.returnCredit, 0).toFixed(2));
   const closingWeightKg = Number((openingWeightKg + netTotalWeightKg).toFixed(2));
   const closingCost = Number((openingCost + totalDebits - totalCredits).toFixed(2));
@@ -479,7 +508,9 @@ export function buildFishwiseLedgerStatement(
     closingCost,
     weightedAvgPurchaseRate,
     weightedAvgLandedRate,
-    totalLotsCount
+    totalLotsCount,
+    peelingExpenses: matchedPeeling,
+    totalPeelingExpense
   };
 }
 
@@ -606,6 +637,35 @@ export function buildFishwiseLedgerExcelSheetData(
       row.runningAvgRatePerKg > 0 ? row.runningAvgRatePerKg : ''
     ]);
   });
+
+  if (statement.peelingExpenses && statement.peelingExpenses.length > 0) {
+    let peelRunningCost = statement.rows.length > 0
+      ? statement.rows[statement.rows.length - 1].runningLandedCost
+      : statement.openingCost;
+    const peelClosingWt = statement.closingWeightKg;
+    statement.peelingExpenses.forEach((pe) => {
+      peelRunningCost = Number((peelRunningCost + Number(pe.amount || 0)).toFixed(2));
+      sheetData.push([
+        pe.voucherNo,
+        formatDDMMYYYY(pe.date) || pe.date,
+        'PEELING EXPENSE',
+        pe.contractorOrRemarks || 'Peeling Charges',
+        '',
+        pe.speciesName || '',
+        pe.weightKg || '',
+        '',
+        '',
+        pe.ratePerKg || '',
+        '',
+        pe.amount,
+        pe.amount,
+        '',
+        peelClosingWt,
+        peelRunningCost,
+        peelClosingWt > 0 ? Number((peelRunningCost / peelClosingWt).toFixed(2)) : ''
+      ]);
+    });
+  }
 
   return sheetData;
 }
@@ -779,6 +839,28 @@ export function buildFishwiseLedgerWordTableXml(
     })
     .join('');
 
+  const peelingRowsXml = (statement.peelingExpenses || [])
+    .map((pe) => {
+      const desc = pe.contractorOrRemarks || 'Peeling Expense';
+      const wtLabel = pe.weightKg ? `${formatKgNum(pe.weightKg)}` : '—';
+      const rateLabel = pe.ratePerKg ? formatINRNum(pe.ratePerKg) : '';
+      return `
+      <w:tr w:rsidR="00687369">
+        ${buildTextCell(W[0], 'FFFBEB', pe.voucherNo, { bold: true, colorHex: 'B45309', sizeHalfPt: 14 })}
+        ${buildTextCell(W[1], 'FFFBEB', formatDDMMYYYY(pe.date) || pe.date, { sizeHalfPt: 14 })}
+        ${buildTextCell(W[2], 'FFFBEB', 'Peeling Expense', { bold: true, sizeHalfPt: 14, subText: desc })}
+        ${buildTextCell(W[3], 'FFFBEB', pe.speciesName || speciesName, { sizeHalfPt: 13 })}
+        ${buildTextCell(W[4], 'FFFBEB', wtLabel, { align: 'right', sizeHalfPt: 14 })}
+        ${buildTextCell(W[5], 'FFFBEB', rateLabel, { align: 'right', sizeHalfPt: 14 })}
+        ${buildTextCell(W[6], 'FFFBEB', formatINRNum(pe.amount), { align: 'right', bold: true, colorHex: 'B45309', sizeHalfPt: 14 })}
+        ${buildTextCell(W[7], 'FFFBEB', formatINRNum(pe.amount), { align: 'right', bold: true, colorHex: '0284C7', sizeHalfPt: 14 })}
+        ${buildTextCell(W[8], 'FFFBEB', '', { align: 'right', sizeHalfPt: 14 })}
+        ${buildTextCell(W[9], 'FFFBEB', formatINRNum(statement.closingCost), { align: 'right', bold: true, colorHex: '0F172A', sizeHalfPt: 14 })}
+      </w:tr>
+      `;
+    })
+    .join('');
+
   const totalsRowXml = `
     <w:tr w:rsidR="00687369">
       ${buildTextCell(W[0], 'F1F5F9', 'TOTALS', { bold: true, colorHex: '0F172A', sizeHalfPt: 15, subText: 'Net Procurement' })}
@@ -875,6 +957,7 @@ export function buildFishwiseLedgerWordTableXml(
     ${totalsRowXml}
     ${openingRowXml}
     ${entryRowsXml}
+    ${peelingRowsXml}
   </w:tbl>
   `;
 }
