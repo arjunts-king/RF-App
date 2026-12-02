@@ -126,10 +126,7 @@ export const ProductPurchaseSummaryView: React.FC = () => {
         return;
       }
 
-      const sp = findSpecies(p.speciesId);
-      const nameCheck = `${p.speciesId || ''} ${sp?.name || ''} ${sp?.rawSpeciesName || ''} ${productName}`.toLowerCase();
-      const isVannamei = nameCheck.includes('vannamei') || nameCheck.includes('vanamei');
-      const qtyKg = isVannamei ? Number(p.yieldWeightKg) || 0 : Number(p.weightKg) || 0;
+      const qtyKg = Number(p.weightKg) || 0;
       const val = Number(p.purchaseValue) || 0;
 
       const key = productName.toLowerCase();
