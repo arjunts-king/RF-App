@@ -240,14 +240,29 @@ body.reduce-motion .card-liquid-hover:hover {
     margin: 0;
   }
 
-  body {
+  html,
+  body,
+  #root,
+  #root > div,
+  main {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    position: static !important;
     background: white !important;
     color: black !important;
+  }
+
+  body {
     padding: 10mm !important;
     margin: 0 !important;
   }
 
-  header, aside, .print\:hidden {
+  header,
+  aside,
+  .liquid-ambient-backdrop,
+  .print\:hidden {
     display: none !important;
   }
 
@@ -257,12 +272,25 @@ body.reduce-motion .card-liquid-hover:hover {
     max-width: 100% !important;
   }
 
+  .glass-surface-thin,
+  .glass-surface-regular,
+  .glass-surface-blush,
+  .glass-surface-thick {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+  }
+
   .overflow-x-auto,
+  .overflow-y-auto,
   .overflow-hidden {
     overflow: visible !important;
   }
 
   table {
+    width: 100% !important;
+    border-collapse: collapse !important;
     page-break-inside: auto !important;
     break-inside: auto !important;
   }
@@ -271,9 +299,15 @@ body.reduce-motion .card-liquid-hover:hover {
     display: table-header-group !important;
   }
 
+  tbody {
+    display: table-row-group !important;
+  }
+
   tr,
   thead tr,
-  tbody tr {
+  tbody tr,
+  td,
+  th {
     break-inside: avoid !important;
     page-break-inside: avoid !important;
   }
