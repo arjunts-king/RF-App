@@ -90,10 +90,14 @@ export const ProductPurchaseSummaryView: React.FC = () => {
     }
     const finalName = label || 'Raw Material';
     const norm = finalName.toLowerCase().replace(/\s+/g, ' ').trim();
+    const normNoParens = norm.replace(/\s*\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
     if (
       norm === 'leather jacket' ||
       norm === 'leather jacket big' ||
-      norm === 'leather jacket small'
+      norm === 'leather jacket small' ||
+      norm === 'leather jacket (big)' ||
+      norm === 'leather jacket (small)' ||
+      normNoParens === 'leather jacket'
     ) {
       return 'Leather Jacket';
     }
