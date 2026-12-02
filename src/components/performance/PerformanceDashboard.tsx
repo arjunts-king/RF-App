@@ -161,6 +161,7 @@ export const PerformanceDashboard: React.FC<PerformanceDashboardProps> = ({ onNa
       Courier: 0,
       'Freezing Charge': 0,
       Ice: 0,
+      Commission: 0,
       'Other Expense': 0,
     };
     filteredExpenses.forEach((e) => {
@@ -171,6 +172,7 @@ export const PerformanceDashboard: React.FC<PerformanceDashboardProps> = ({ onNa
       sums.Courier += e.courier;
       sums['Freezing Charge'] += e.freezingCharge;
       sums.Ice += e.ice;
+      sums.Commission += e.commissionExpense || 0;
       sums['Other Expense'] += e.otherExpense;
     });
     return Object.entries(sums)

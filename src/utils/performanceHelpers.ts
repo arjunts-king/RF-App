@@ -120,6 +120,83 @@ export function resolveSpeciesHead(
   return { headId: '__unmapped__', headName: 'Unmapped Product' };
 }
 
+/**
+ * Strips Consolidated Financial Year prefixes (e.g. "fy2526__", "fy2627__") from record IDs.
+ */
+function stripFyNamespace(id?: string): string {
+  return (id || '').trim().replace(/^fy\d+__/i, '');
+}
+
+/**
+ * Matches a purchase transaction's `speciesId` (or name/code) against Purchase Master Data (`purchaseSpecies`),
+ * handling Consolidated FY prefixes, codes, names, rawSpeciesName, and scientificName.
+ */
+export function findPurchaseSpeciesMatch(
+  idOrKey: string | undefined,
+  purchaseSpecies: Species[]
+): Species | undefined {
+  if (!idOrKey) return undefined;
+  const clean = idOrKey.trim();
+  const lower = clean.toLowerCase();
+  const unnamespacedLower = stripFyNamespace(clean).toLowerCase();
+
+  return (
+    purchaseSpecies.find((sp) => sp.id.toLowerCase() === lower) ||
+    purchaseSpecies.find((sp) => stripFyNamespace(sp.id).toLowerCase() === unnamespacedLower) ||
+    purchaseSpecies.find((sp) => (sp.code || '').trim().toLowerCase() === lower) ||
+    purchaseSpecies.find((sp) => sp.name.trim().toLowerCase() === lower) ||
+    purchaseSpecies.find((sp) => sp.rawSpeciesName && sp.rawSpeciesName.trim().toLowerCase() === lower) ||
+    purchaseSpecies.find((sp) => sp.scientificName && sp.scientificName.trim().toLowerCase() === lower)
+  );
+}
+
+/**
+ * Connects a Purchase transaction -> Purchase Master Product -> Species Head.
+ * Returns both the matched product (if any) and the resolved Species Head `{ headId, headName }`.
+ */
+export function resolvePurchaseSpeciesHead(
+  purchase: Pick<Purchase, 'speciesId' | 'remarks'>,
+  purchaseSpecies: Species[],
+  speciesHeads: SpeciesHead[],
+  fallbackSalesSpecies: Species[] = []
+): { species: Species | undefined; headId: string; headName: string } {
+  const sp =
+    findPurchaseSpeciesMatch(purchase.speciesId, purchaseSpecies) ||
+    (fallbackSalesSpecies.length > 0 ? findPurchaseSpeciesMatch(purchase.speciesId, fallbackSalesSpecies) : undefined);
+
+  if (sp) {
+    // Check direct speciesHeadId (including unnamespaced Consolidated IDs)
+    if (sp.speciesHeadId) {
+      const targetHeadId = stripFyNamespace(sp.speciesHeadId).toLowerCase();
+      const matched =
+        speciesHeads.find((h) => h.id === sp.speciesHeadId) ||
+        speciesHeads.find((h) => stripFyNamespace(h.id).toLowerCase() === targetHeadId);
+      if (matched) {
+        return { species: sp, headId: matched.id, headName: matched.name };
+      }
+    }
+    const resolved = resolveSpeciesHead(
+      sp.id,
+      sp.rawSpeciesName || sp.name,
+      [sp],
+      speciesHeads,
+      sp.hsCode
+    );
+    return { species: sp, headId: resolved.headId, headName: resolved.headName };
+  }
+
+  // Fallback when purchase.speciesId is not in purchaseSpecies (e.g., legacy raw name or unlinked ID)
+  const rawId = (purchase.speciesId || '').trim();
+  const isOpaqueId = /^(?:fy\d+__)?(?:spe-pur-|sp-auto|prd-)/i.test(rawId);
+  const resolved = resolveSpeciesHead(
+    isOpaqueId ? undefined : rawId,
+    !isOpaqueId ? rawId : purchase.remarks,
+    [...purchaseSpecies, ...fallbackSalesSpecies],
+    speciesHeads
+  );
+  return { species: undefined, headId: resolved.headId, headName: resolved.headName };
+}
+
 export function formatINR(amount: number, showBracketsForNegative = false): string {
   const num = Number(amount) || 0;
   const abs = Math.abs(num);
@@ -346,16 +423,17 @@ export function exportExpenseAnalysisExcel(entries: PerformanceExpenseEntry[]): 
       courier: acc.courier + e.courier,
       freezing: acc.freezing + e.freezingCharge,
       ice: acc.ice + e.ice,
+      commission: acc.commission + (e.commissionExpense || 0),
       other: acc.other + e.otherExpense,
       grandTotal: acc.grandTotal + e.grandTotal,
     }),
-    { carton: 0, kg: 0, eia: 0, cartonExp: 0, cover: 0, freight: 0, courier: 0, freezing: 0, ice: 0, other: 0, grandTotal: 0 }
+    { carton: 0, kg: 0, eia: 0, cartonExp: 0, cover: 0, freight: 0, courier: 0, freezing: 0, ice: 0, commission: 0, other: 0, grandTotal: 0 }
   );
 
   const aoa: (string | number)[][] = [
-    ['', '', '', '', totals.carton, totals.kg, totals.eia, totals.cartonExp, totals.cover, totals.freight, totals.courier, totals.freezing, totals.ice, totals.other, totals.grandTotal],
+    ['', '', '', '', totals.carton, totals.kg, totals.eia, totals.cartonExp, totals.cover, totals.freight, totals.courier, totals.freezing, totals.ice, totals.commission, totals.other, totals.grandTotal],
     ['Direct Expense Analysis'],
-    ['Inv No.', 'Item', 'Inv Date', 'Inv No.', 'Carton', 'Kg', 'EIA Expense', 'Carton ', 'Cover', 'Freight', 'Courier', 'Freezing Charge', 'Ice', 'Other Expense', 'Grand Total'],
+    ['Inv No.', 'Item', 'Inv Date', 'Inv No.', 'Carton', 'Kg', 'EIA Expense', 'Carton ', 'Cover', 'Freight', 'Courier', 'Freezing Charge', 'Ice', 'Commission', 'Other Expense', 'Grand Total'],
     ...entries.map((e) => [
       e.serialNo || '',
       e.speciesHeadName,
@@ -370,6 +448,7 @@ export function exportExpenseAnalysisExcel(entries: PerformanceExpenseEntry[]): 
       e.courier,
       e.freezingCharge,
       e.ice,
+      e.commissionExpense || 0,
       e.otherExpense,
       e.grandTotal,
     ]),

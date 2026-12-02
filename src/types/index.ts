@@ -861,6 +861,7 @@ export interface PerformanceExpenseEntry {
   courierEnteredTotal?: number;
   freezingCharge: number;
   ice: number;
+  commissionExpense?: number;
   otherExpense: number;
   grandTotal: number;
   expensesComplete: boolean;

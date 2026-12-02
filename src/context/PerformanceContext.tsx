@@ -62,6 +62,7 @@ export function computeExpenseGrandTotal(e: Partial<PerformanceExpenseEntry>): n
       (Number(e.courier) || 0) +
       (Number(e.freezingCharge) || 0) +
       (Number(e.ice) || 0) +
+      (Number(e.commissionExpense) || 0) +
       (Number(e.otherExpense) || 0)
     ).toFixed(2)
   );
@@ -102,6 +103,7 @@ interface PerformanceContextValue {
       courierTotal?: number;
       freezingCharge?: number;
       ice?: number;
+      commissionExpense?: number;
       otherExpense?: number;
     },
     splitBasis: 'weight' | 'value',
@@ -301,6 +303,7 @@ export const PerformanceProvider: React.FC<{ children: React.ReactNode; financia
         courierTotal?: number;
         freezingCharge?: number;
         ice?: number;
+        commissionExpense?: number;
         otherExpense?: number;
       },
       splitBasis: 'weight' | 'value',
@@ -339,6 +342,7 @@ export const PerformanceProvider: React.FC<{ children: React.ReactNode; financia
             courierEnteredTotal: expenses.courierTotal !== undefined ? expenses.courierTotal : row.courierEnteredTotal,
             freezingCharge: expenses.freezingCharge !== undefined ? Number((expenses.freezingCharge * ratio).toFixed(2)) : row.freezingCharge,
             ice: expenses.ice !== undefined ? Number((expenses.ice * ratio).toFixed(2)) : row.ice,
+            commissionExpense: expenses.commissionExpense !== undefined ? Number((expenses.commissionExpense * ratio).toFixed(2)) : (row.commissionExpense || 0),
             otherExpense: expenses.otherExpense !== undefined ? Number((expenses.otherExpense * ratio).toFixed(2)) : row.otherExpense,
             updatedAt: now,
           };
@@ -410,6 +414,7 @@ export const PerformanceProvider: React.FC<{ children: React.ReactNode; financia
             courier: (cur.courier || 0) + (e.courier || 0),
             freezingCharge: (cur.freezingCharge || 0) + (e.freezingCharge || 0),
             ice: (cur.ice || 0) + (e.ice || 0),
+            commissionExpense: (cur.commissionExpense || 0) + (e.commissionExpense || 0),
             otherExpense: (cur.otherExpense || 0) + (e.otherExpense || 0),
           });
         }
@@ -574,6 +579,7 @@ export const PerformanceProvider: React.FC<{ children: React.ReactNode; financia
           courierEnteredTotal: existingExp?.courierEnteredTotal,
           freezingCharge: existingExp?.freezingCharge ?? 0,
           ice: existingExp?.ice ?? 0,
+          commissionExpense: existingExp?.commissionExpense ?? 0,
           otherExpense: existingExp?.otherExpense ?? 0,
           grandTotal: existingExp ? computeExpenseGrandTotal(existingExp) : 0,
           expensesComplete: existingExp ? computeExpenseGrandTotal(existingExp) > 0 : false,

@@ -35,6 +35,7 @@ const EXPENSE_FIELDS: { key: keyof PerformanceExpenseEntry; label: string }[] = 
   { key: 'courier', label: 'Courier' },
   { key: 'freezingCharge', label: 'Freezing Charge' },
   { key: 'ice', label: 'Ice' },
+  { key: 'commissionExpense', label: 'Commission' },
   { key: 'otherExpense', label: 'Other Expense' },
 ];
 
@@ -66,6 +67,7 @@ export const ExpenseAnalysisView: React.FC = () => {
     courierTotal: 0,
     freezingCharge: 0,
     ice: 0,
+    commissionExpense: 0,
     otherExpense: 0,
   });
 
@@ -108,6 +110,7 @@ export const ExpenseAnalysisView: React.FC = () => {
           courier: acc.courier + (Number(merged.courier) || 0),
           freezingCharge: acc.freezingCharge + (Number(merged.freezingCharge) || 0),
           ice: acc.ice + (Number(merged.ice) || 0),
+          commissionExpense: acc.commissionExpense + (Number(merged.commissionExpense) || 0),
           otherExpense: acc.otherExpense + (Number(merged.otherExpense) || 0),
           grandTotal: acc.grandTotal + gt,
         };
@@ -122,6 +125,7 @@ export const ExpenseAnalysisView: React.FC = () => {
         courier: 0,
         freezingCharge: 0,
         ice: 0,
+        commissionExpense: 0,
         otherExpense: 0,
         grandTotal: 0,
       }
@@ -165,6 +169,7 @@ export const ExpenseAnalysisView: React.FC = () => {
       courier: Number(patch.courier ?? entry.courier) || 0,
       freezingCharge: Number(patch.freezingCharge ?? entry.freezingCharge) || 0,
       ice: Number(patch.ice ?? entry.ice) || 0,
+      commissionExpense: Number(patch.commissionExpense ?? entry.commissionExpense) || 0,
       otherExpense: Number(patch.otherExpense ?? entry.otherExpense) || 0,
     };
     upsertExpenseEntry(merged, currentUser);
@@ -185,6 +190,7 @@ export const ExpenseAnalysisView: React.FC = () => {
       courierTotal: rows.reduce((s, r) => s + r.courier, 0),
       freezingCharge: rows.reduce((s, r) => s + r.freezingCharge, 0),
       ice: rows.reduce((s, r) => s + r.ice, 0),
+      commissionExpense: rows.reduce((s, r) => s + (r.commissionExpense || 0), 0),
       otherExpense: rows.reduce((s, r) => s + r.otherExpense, 0),
     });
     setDrawerInvoiceId(invoiceId);
@@ -215,7 +221,8 @@ export const ExpenseAnalysisView: React.FC = () => {
           (!itemHint || e.speciesHeadName.toLowerCase().includes(itemHint))
       );
       if (match && !isDateInLockedPeriod(match.invoiceDate, periodLocks)) {
-        const nums = cols.slice(2, 10).map((v) => parseFloat(v.replace(/[₹,\s]/g, '')) || 0);
+        const nums = cols.slice(2, 11).map((v) => parseFloat(v.replace(/[₹,\s]/g, '')) || 0);
+        const hasCommission = cols.length >= 11;
         upsertExpenseEntry(
           {
             ...match,
@@ -226,7 +233,8 @@ export const ExpenseAnalysisView: React.FC = () => {
             courier: nums[4] || 0,
             freezingCharge: nums[5] || 0,
             ice: nums[6] || 0,
-            otherExpense: nums[7] || 0,
+            commissionExpense: hasCommission ? (nums[7] || 0) : 0,
+            otherExpense: hasCommission ? (nums[8] || 0) : (nums[7] || 0),
           },
           currentUser,
           'Bulk paste import'
@@ -260,20 +268,20 @@ export const ExpenseAnalysisView: React.FC = () => {
   const handleExportPdf = () => {
     const headers = [
       'Inv No.', 'Item', 'Inv Date', 'Inv No.', 'Carton', 'Kg',
-      'EIA Expense', 'Carton ', 'Cover', 'Freight', 'Courier', 'Freezing Charge', 'Ice', 'Other Expense', 'Grand Total',
+      'EIA Expense', 'Carton ', 'Cover', 'Freight', 'Courier', 'Freezing Charge', 'Ice', 'Commission', 'Other Expense', 'Grand Total',
     ];
     const totalsRow = [
       '', 'TOTALS', '', '', totals.carton, totals.kg.toFixed(2),
       totals.eiaExpense.toFixed(2), totals.cartonExpense.toFixed(2), totals.cover.toFixed(2),
       totals.freight.toFixed(2), totals.courier.toFixed(2), totals.freezingCharge.toFixed(2),
-      totals.ice.toFixed(2), totals.otherExpense.toFixed(2), totals.grandTotal.toFixed(2),
+      totals.ice.toFixed(2), totals.commissionExpense.toFixed(2), totals.otherExpense.toFixed(2), totals.grandTotal.toFixed(2),
     ];
     const rows = filteredEntries.map((e) => [
       e.serialNo || '', e.speciesHeadName, formatDDMMYYYY(e.invoiceDate), e.invoiceNo,
       e.lineCartonsCount, e.lineWeightKg.toFixed(2),
       e.eiaExpense.toFixed(2), e.cartonExpense.toFixed(2), e.cover.toFixed(2),
       e.freight.toFixed(2), e.courier.toFixed(2), e.freezingCharge.toFixed(2),
-      e.ice.toFixed(2), e.otherExpense.toFixed(2), e.grandTotal.toFixed(2),
+      e.ice.toFixed(2), (e.commissionExpense || 0).toFixed(2), e.otherExpense.toFixed(2), e.grandTotal.toFixed(2),
     ]);
     printPdfReport('Direct Expense Analysis', headers, rows, totalsRow);
   };
@@ -321,6 +329,7 @@ export const ExpenseAnalysisView: React.FC = () => {
                 <td className="px-2.5 py-2.5 text-right">{formatINR(totals.courier)}</td>
                 <td className="px-2.5 py-2.5 text-right">{formatINR(totals.freezingCharge)}</td>
                 <td className="px-2.5 py-2.5 text-right">{formatINR(totals.ice)}</td>
+                <td className="px-2.5 py-2.5 text-right">{formatINR(totals.commissionExpense)}</td>
                 <td className="px-2.5 py-2.5 text-right">{formatINR(totals.otherExpense)}</td>
                 <td className="px-2.5 py-2.5 text-right bg-rose-950">{formatINR(totals.grandTotal)}</td>
                 <td className="px-2 py-2.5"></td>
@@ -331,7 +340,7 @@ export const ExpenseAnalysisView: React.FC = () => {
                 <th colSpan={6} className="px-3 py-1.5 bg-rose-50/90 text-left border-r border-rose-200">
                   Shipment
                 </th>
-                <th colSpan={8} className="px-3 py-1.5 bg-emerald-50/90 text-center border-r border-emerald-200">
+                <th colSpan={9} className="px-3 py-1.5 bg-emerald-50/90 text-center border-r border-emerald-200">
                   Direct Expenses
                 </th>
                 <th colSpan={2} className="px-3 py-1.5 bg-gray-100 text-right">
@@ -557,6 +566,7 @@ export const ExpenseAnalysisView: React.FC = () => {
                   { key: 'courierTotal', label: 'Total Courier (Shared ₹)' },
                   { key: 'freezingCharge', label: 'Freezing Charge (₹)' },
                   { key: 'ice', label: 'Ice (₹)' },
+                  { key: 'commissionExpense', label: 'Commission (₹)' },
                   { key: 'otherExpense', label: 'Other Expense (₹)' },
                 ].map((item) => (
                   <div key={item.key}>
@@ -611,14 +621,14 @@ export const ExpenseAnalysisView: React.FC = () => {
               Paste tab-separated or comma-separated rows from Excel in this column order:
               <br />
               <code className="bg-gray-100 px-1.5 py-0.5 rounded text-[11px]">
-                Inv No., Item, EIA Expense, Carton, Cover, Freight, Courier, Freezing Charge, Ice, Other Expense
+                Inv No., Item, EIA Expense, Carton, Cover, Freight, Courier, Freezing Charge, Ice, Commission, Other Expense
               </code>
             </p>
             <textarea
               rows={8}
               value={pasteText}
               onChange={(e) => setPasteText(e.target.value)}
-              placeholder="RF/EXP/71/26-27&#9;Ribbonfish&#9;1200&#9;4500&#9;600&#9;25000&#9;1500&#9;8000&#9;2000&#9;500"
+              placeholder="RF/EXP/71/26-27&#9;Ribbonfish&#9;1200&#9;4500&#9;600&#9;25000&#9;1500&#9;8000&#9;2000&#9;1000&#9;500"
               className="w-full p-3 text-xs font-mono border border-gray-200 rounded-xl focus:outline-hidden focus:border-rose-500"
             />
             {pasteMessage && <div className="text-xs font-bold text-emerald-700">{pasteMessage}</div>}

@@ -29,6 +29,7 @@ interface ParsedExpenseRow {
   courier: number;
   freezingCharge: number;
   ice: number;
+  commissionExpense: number;
   otherExpense: number;
   grandTotal: number;
   matchedId?: string;
@@ -137,6 +138,7 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
         'Courier',
         'Freezing Charge',
         'Ice',
+        'Commission',
         'Other Expense',
         'Grand Total',
       ],
@@ -157,6 +159,7 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
           e.courier,
           e.freezingCharge,
           e.ice,
+          e.commissionExpense || 0,
           e.otherExpense,
           e.grandTotal,
         ]),
@@ -264,6 +267,7 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
           const courierCol = normHeaders.findIndex((h) => h === 'courier');
           const freezingCol = normHeaders.findIndex((h) => h === 'freezingcharge' || h === 'freezing');
           const iceCol = normHeaders.findIndex((h) => h === 'ice');
+          const commissionCol = normHeaders.findIndex((h) => h === 'commission' || h === 'commissionexpense');
           const otherCol = normHeaders.findIndex((h) => h === 'otherexpense' || h === 'other');
 
           for (let r = headerRowIdx + 1; r < aoa.length; r++) {
@@ -278,9 +282,10 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
             const courier = courierCol >= 0 ? parseNum(row[courierCol]) : 0;
             const freezingCharge = freezingCol >= 0 ? parseNum(row[freezingCol]) : 0;
             const ice = iceCol >= 0 ? parseNum(row[iceCol]) : 0;
+            const commissionExpense = commissionCol >= 0 ? parseNum(row[commissionCol]) : 0;
             const otherExpense = otherCol >= 0 ? parseNum(row[otherCol]) : 0;
             const grandTotal = Number(
-              (eiaExpense + cartonExpense + cover + freight + courier + freezingCharge + ice + otherExpense).toFixed(2)
+              (eiaExpense + cartonExpense + cover + freight + courier + freezingCharge + ice + commissionExpense + otherExpense).toFixed(2)
             );
 
             const match = expenseByInvNo.get(invNo.toLowerCase());
@@ -298,6 +303,7 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
               courier,
               freezingCharge,
               ice,
+              commissionExpense,
               otherExpense,
               grandTotal,
               matchedId: match?.id,
@@ -375,6 +381,7 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
         courier: row.courier,
         freezingCharge: row.freezingCharge,
         ice: row.ice,
+        commissionExpense: row.commissionExpense,
         otherExpense: row.otherExpense,
       };
       updated.grandTotal = computeExpenseGrandTotal(updated);
@@ -528,6 +535,7 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
                     <th className="p-2.5 text-right">Courier</th>
                     <th className="p-2.5 text-right">Freezing</th>
                     <th className="p-2.5 text-right">Ice</th>
+                    <th className="p-2.5 text-right">Commission</th>
                     <th className="p-2.5 text-right">Other</th>
                     <th className="p-2.5 text-right">Grand Total</th>
                   </tr>
@@ -554,6 +562,7 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
                       <td className="p-2.5 text-right">{r.courier}</td>
                       <td className="p-2.5 text-right">{r.freezingCharge}</td>
                       <td className="p-2.5 text-right">{r.ice}</td>
+                      <td className="p-2.5 text-right">{r.commissionExpense}</td>
                       <td className="p-2.5 text-right">{r.otherExpense}</td>
                       <td className="p-2.5 text-right font-bold">{formatINR(r.grandTotal)}</td>
                     </tr>

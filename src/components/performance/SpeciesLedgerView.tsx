@@ -266,7 +266,11 @@ export const SpeciesLedgerView: React.FC = () => {
             : 1;
 
         const breakdown = getSettledInvoiceShortfallBreakdown(inv);
-        let invRealizedUSD = Math.min(fullUsd, Number(inv.totalRealizedCurrency) || 0);
+        const rawRealizedUSD =
+          inv.totalRealizedCurrency !== undefined
+            ? Number(inv.totalRealizedCurrency) || 0
+            : Number(((Number(inv.advanceReceivedCurrency) || 0) + (Number(inv.balancePaymentAmountCurrency) || 0)).toFixed(2));
+        let invRealizedUSD = Math.min(fullUsd, rawRealizedUSD);
         let invUnrealizedUSD = Math.max(0, breakdown.unrealizedBalanceUSD);
 
         const invExRate =
@@ -289,7 +293,7 @@ export const SpeciesLedgerView: React.FC = () => {
 
         const realizedUSD = Number((invRealizedUSD * ratio).toFixed(2));
         const unrealizedUSD = Number((invUnrealizedUSD * ratio).toFixed(2));
-        const totalUSD = Number((fullUsd * ratio).toFixed(2));
+        const totalUSD = Number((realizedUSD + unrealizedUSD).toFixed(2));
 
         const invRealizedINR =
           (inv.totalRealizedINR || 0) > 0
@@ -360,6 +364,7 @@ export const SpeciesLedgerView: React.FC = () => {
             courier: Number((e.courier * r).toFixed(2)),
             freezingCharge: Number((e.freezingCharge * r).toFixed(2)),
             ice: Number((e.ice * r).toFixed(2)),
+            commissionExpense: Number(((e.commissionExpense || 0) * r).toFixed(2)),
             otherExpense: Number((e.otherExpense * r).toFixed(2)),
             grandTotal: Number((e.grandTotal * r).toFixed(2)),
           };
@@ -377,6 +382,7 @@ export const SpeciesLedgerView: React.FC = () => {
             courier: Number((e.courier * r).toFixed(2)),
             freezingCharge: Number((e.freezingCharge * r).toFixed(2)),
             ice: Number((e.ice * r).toFixed(2)),
+            commissionExpense: Number(((e.commissionExpense || 0) * r).toFixed(2)),
             otherExpense: Number((e.otherExpense * r).toFixed(2)),
             grandTotal: Number((e.grandTotal * r).toFixed(2)),
           };
@@ -394,7 +400,7 @@ export const SpeciesLedgerView: React.FC = () => {
     const salesUnrealizedINR = salesModuleRows.reduce((s, r) => s + r.unrealizedINR, 0);
     const salesUnrealizedUSD = salesModuleRows.reduce((s, r) => s + r.unrealizedUSD, 0);
     const salesTotal = salesRealizedINR + salesUnrealizedINR;
-    const salesTotalUSD = salesModuleRows.reduce((s, r) => s + r.totalUSD, 0);
+    const salesTotalUSD = salesRealizedUSD + salesUnrealizedUSD;
     const drawbackTotal = scopedSales.reduce((s, r) => s + (r.drawbackReceived || 0), 0);
     const rodtepTotal = scopedSales.reduce((s, r) => s + (r.rodtepReceived || 0), 0);
     const purchaseTotal = scopedPurchases.reduce((s, p) => s + (p.grossPurchaseValue ?? p.purchaseValue ?? 0), 0);
@@ -406,6 +412,7 @@ export const SpeciesLedgerView: React.FC = () => {
     const courier = scopedExpenses.reduce((s, e) => s + e.courier, 0);
     const freezing = scopedExpenses.reduce((s, e) => s + e.freezingCharge, 0);
     const iceInv = scopedExpenses.reduce((s, e) => s + e.ice, 0);
+    const commissionInv = scopedExpenses.reduce((s, e) => s + (e.commissionExpense || 0), 0);
     const otherInv = scopedExpenses.reduce((s, e) => s + e.otherExpense, 0);
 
     const totalPurchaseSideExp =
@@ -413,7 +420,7 @@ export const SpeciesLedgerView: React.FC = () => {
       purchaseExpenseBuckets.transportation +
       purchaseExpenseBuckets.commission +
       purchaseExpenseBuckets.other;
-    const totalInvoiceExp = eia + carton + cover + freight + courier + freezing + iceInv + otherInv;
+    const totalInvoiceExp = eia + carton + cover + freight + courier + freezing + iceInv + commissionInv + otherInv;
 
     const profitLoss =
       salesTotal +
@@ -446,6 +453,7 @@ export const SpeciesLedgerView: React.FC = () => {
       { id: 'courier', particulars: 'Courier', amount: courier, isDeduction: true, drillType: 'invoice_exp', expenseField: 'courier' },
       { id: 'freezing', particulars: 'Freezing Charge', amount: freezing, isDeduction: true, drillType: 'invoice_exp', expenseField: 'freezingCharge' },
       { id: 'ice', particulars: 'Ice', amount: iceInv, isDeduction: true, drillType: 'invoice_exp', expenseField: 'ice' },
+      { id: 'commission_inv', particulars: 'Commission (Direct Exp)', amount: commissionInv, isDeduction: true, drillType: 'invoice_exp', expenseField: 'commissionExpense' },
       { id: 'other', particulars: 'Other Expense', amount: otherInv, isDeduction: true, drillType: 'invoice_exp', expenseField: 'otherExpense' },
       { id: 'profit', particulars: 'Profit/(Loss)', amount: profitLoss, isTotal: true },
     ];
