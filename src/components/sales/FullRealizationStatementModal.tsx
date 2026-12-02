@@ -303,6 +303,17 @@ export const FullRealizationStatementModal: React.FC<FullRealizationStatementMod
                 page-break-inside: avoid;
                 break-inside: avoid;
               }
+              .overflow-x-auto,
+              .overflow-hidden {
+                overflow: visible !important;
+              }
+              thead {
+                display: table-header-group !important;
+              }
+              tr {
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
+              }
             }
           `}</style>
 

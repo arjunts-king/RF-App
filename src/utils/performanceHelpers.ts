@@ -606,9 +606,16 @@ export function printPdfReport(
           width: 100%;
           border-collapse: collapse;
           font-size: ${isWide ? '8.5px' : '10.5px'};
-          border-radius: 10px;
-          overflow: hidden;
           border: 1px solid #e2e8f0;
+          page-break-inside: auto;
+          break-inside: auto;
+        }
+        thead {
+          display: table-header-group;
+        }
+        tr {
+          page-break-inside: avoid;
+          break-inside: avoid;
         }
         th, td {
           border: 1px solid #e2e8f0;

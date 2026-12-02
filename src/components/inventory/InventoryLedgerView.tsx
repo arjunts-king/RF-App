@@ -299,6 +299,8 @@ export const InventoryLedgerView: React.FC = () => {
                 <th className="py-3 px-3 text-right font-bold text-ink-900 bg-gray-100/40">Avg Cost (₹/Kg)</th>
                 <th className="py-3 px-3 text-right font-bold text-emerald-900 bg-emerald-50/40">Balance Value (₹)</th>
               </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100 font-medium text-ink-700">
               {filteredMovements.length > 0 && (
                 <tr className="bg-gray-100/80 font-black text-ink-900 border-b-2 border-gray-300">
                   <td colSpan={selectedItemId === 'ALL' ? 4 : 3} className="py-3 px-3 uppercase text-[10px] tracking-wider">
@@ -319,8 +321,6 @@ export const InventoryLedgerView: React.FC = () => {
                   </td>
                 </tr>
               )}
-            </thead>
-            <tbody className="divide-y divide-gray-100 font-medium text-ink-700">
               {filteredMovements.length === 0 ? (
                 <tr>
                   <td colSpan={selectedItemId === 'ALL' ? 11 : 10} className="py-8 text-center text-ink-400 font-semibold">

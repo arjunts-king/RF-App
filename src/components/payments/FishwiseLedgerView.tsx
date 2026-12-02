@@ -396,6 +396,9 @@ export const FishwiseLedgerView: React.FC = () => {
                 <th className="py-2.5 px-2 print:px-1 text-right">Cumul. Cost</th>
                 <th className="py-2.5 px-2 print:px-1 text-right">Avg Rate</th>
               </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100 text-ink-900 font-medium">
+              {/* Totals & Net Cumulative Position Row at Top */}
               <tr className="border-b-2 border-gray-300 font-bold bg-gray-50/90 text-[11px] print:text-[8px]">
                 <td colSpan={4} className="py-3 px-2 print:px-1 uppercase text-ink-800">
                   Totals &amp; Net Cumulative Position
@@ -437,8 +440,6 @@ export const FishwiseLedgerView: React.FC = () => {
                   {weightedAvgLandedRate > 0 ? `₹${weightedAvgLandedRate.toFixed(2)}` : '—'}
                 </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100 text-ink-900 font-medium">
               {/* Opening Balance Row */}
               <tr className="bg-sky-50/30 font-semibold">
                 <td className="py-2.5 px-2 print:px-1 italic">

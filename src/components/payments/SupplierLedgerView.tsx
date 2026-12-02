@@ -243,6 +243,9 @@ export const SupplierLedgerView: React.FC = () => {
                 <th className="py-2.5 px-2 print:px-1 text-right">Credit (Payments)</th>
                 <th className="py-2.5 px-2 print:px-1 text-right">Balance</th>
               </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100 text-ink-900">
+              {/* Totals & Net Closing Balance Row at Top */}
               <tr className="border-b-2 border-gray-300 font-bold bg-gray-50">
                 <td colSpan={2} className="py-3 px-2 print:px-1 uppercase text-ink-700">
                   Totals &amp; Net Closing Balance
@@ -268,8 +271,6 @@ export const SupplierLedgerView: React.FC = () => {
                   {formatINR(closingBalance)}
                 </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100 text-ink-900">
               {/* Opening Balance Row */}
               <tr className="bg-rose-50/20 font-semibold">
                 <td className="py-2.5 px-2 print:px-1 italic">
