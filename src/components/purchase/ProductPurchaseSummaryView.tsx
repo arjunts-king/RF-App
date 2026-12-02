@@ -431,30 +431,59 @@ export const ProductPurchaseSummaryView: React.FC = () => {
       </div>
 
       {/* Single-Window Printable Summary Card */}
-      <div className="bg-white rounded-2xl shadow-xs border border-gray-200 overflow-hidden p-5 sm:p-6 space-y-4 print:border-none print:shadow-none print:p-0">
-        {/* Printable Header */}
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-gray-200 pb-3">
-          <div>
-            <h2 className="text-lg font-extrabold text-ink-900 uppercase">
+      <div className="bg-white rounded-2xl shadow-xs border border-gray-200 overflow-hidden p-5 sm:p-6 space-y-5 print:border-none print:shadow-none print:p-0 print:space-y-4">
+        {/* Executive Printable Header Banner */}
+        <div className="rounded-xl bg-gradient-to-r from-slate-900 via-slate-800 to-sky-900 text-white p-5 flex flex-wrap items-center justify-between gap-4 print:rounded-lg print:p-4">
+          <div className="space-y-1">
+            <div className="text-[10px] font-extrabold uppercase tracking-widest text-sky-300">
+              Procurement &amp; Costing Summary
+            </div>
+            <h2 className="text-xl font-extrabold tracking-tight uppercase text-white print:text-lg">
               {businessSettings.businessName || 'Product-wise Purchase Summary'}
             </h2>
-            <p className="text-xs text-ink-500">
+            <p className="text-xs text-slate-200">
               Product-wise Purchase Summary · {filterSummaryText}
             </p>
           </div>
-          <div className="text-right text-xs text-ink-500">
-            <div className="font-bold text-ink-800">{summaryRows.length} Products · {totals.lots} Lots</div>
-            <div>Generated: {new Date().toLocaleDateString()}</div>
+          <div className="text-right space-y-1">
+            <span className="inline-block px-3 py-1 rounded-full bg-white/15 border border-white/25 text-[10px] font-bold uppercase tracking-wider text-white">
+              A4 Statement · {summaryRows.length} Products
+            </span>
+            <div className="text-[11px] text-slate-300">
+              Generated: {new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+            </div>
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Executive KPI Strip */}
+        <div className="grid grid-cols-3 gap-3">
+          <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 print:p-2.5">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Products / Lots</div>
+            <div className="text-base font-black text-slate-900 mt-0.5 tabular-nums">
+              {summaryRows.length} <span className="text-xs font-semibold text-slate-500">({totals.lots} Lots)</span>
+            </div>
+          </div>
+          <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3.5 print:p-2.5">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-sky-700">Total Quantity</div>
+            <div className="text-base font-black text-sky-950 font-mono mt-0.5 tabular-nums">
+              {totals.qty.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Kg
+            </div>
+          </div>
+          <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-3.5 print:p-2.5">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-rose-700">Total Landed Cost</div>
+            <div className="text-base font-black text-rose-900 font-mono mt-0.5 tabular-nums">
+              {formatINR(totals.value)}
+            </div>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto rounded-xl border border-slate-200 print:rounded-lg">
           <table className="w-full text-left border-collapse text-sm print:text-xs">
             <thead>
-              <tr className="bg-gray-100 border-b-2 border-gray-300 text-xs font-extrabold text-ink-700 uppercase tracking-wider">
+              <tr className="bg-slate-800 text-white text-[11px] font-bold uppercase tracking-wider">
                 <th
                   onClick={() => toggleSort('productName')}
-                  className="py-2.5 px-3 cursor-pointer hover:bg-gray-200/60 select-none"
+                  className="py-3 px-4 cursor-pointer hover:bg-slate-700/80 select-none print:py-2 print:px-3"
                 >
                   <span className="inline-flex items-center gap-1">
                     Product <ArrowUpDown className="w-3 h-3 print:hidden" />
@@ -462,7 +491,7 @@ export const ProductPurchaseSummaryView: React.FC = () => {
                 </th>
                 <th
                   onClick={() => toggleSort('totalQtyKg')}
-                  className="py-2.5 px-3 text-right cursor-pointer hover:bg-gray-200/60 select-none"
+                  className="py-3 px-4 text-right cursor-pointer hover:bg-slate-700/80 select-none print:py-2 print:px-3"
                 >
                   <span className="inline-flex items-center justify-end gap-1">
                     Qty (Kg) <ArrowUpDown className="w-3 h-3 print:hidden" />
@@ -470,7 +499,7 @@ export const ProductPurchaseSummaryView: React.FC = () => {
                 </th>
                 <th
                   onClick={() => toggleSort('totalLandedCost')}
-                  className="py-2.5 px-3 text-right cursor-pointer hover:bg-gray-200/60 select-none"
+                  className="py-3 px-4 text-right cursor-pointer hover:bg-slate-700/80 select-none print:py-2 print:px-3"
                 >
                   <span className="inline-flex items-center justify-end gap-1">
                     Landed Cost (₹) <ArrowUpDown className="w-3 h-3 print:hidden" />
@@ -478,16 +507,16 @@ export const ProductPurchaseSummaryView: React.FC = () => {
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-200">
+            <tbody className="divide-y divide-slate-200">
               {/* Totals Row at Top */}
-              <tr className="bg-rose-50/70 font-extrabold border-b-2 border-rose-200 text-ink-900">
-                <td className="py-3 px-3 uppercase text-xs">
+              <tr className="bg-rose-50 font-extrabold border-b-2 border-rose-200 text-slate-900">
+                <td className="py-3 px-4 uppercase text-xs print:py-2 print:px-3">
                   Total ({summaryRows.length} Products)
                 </td>
-                <td className="py-3 px-3 text-right font-mono tabular-nums text-sky-900">
+                <td className="py-3 px-4 text-right font-mono tabular-nums text-sky-900 print:py-2 print:px-3">
                   {totals.qty.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </td>
-                <td className="py-3 px-3 text-right font-mono tabular-nums text-rose-800">
+                <td className="py-3 px-4 text-right font-mono tabular-nums text-rose-900 print:py-2 print:px-3">
                   {formatINR(totals.value)}
                 </td>
               </tr>
@@ -499,14 +528,24 @@ export const ProductPurchaseSummaryView: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                summaryRows.map((row) => {
+                summaryRows.map((row, idx) => {
                   const isDeepsea = row.productName.toLowerCase().includes('deepsea');
                   return (
-                    <tr key={row.productName} className="hover:bg-gray-50/70">
-                      <td className="py-2.5 px-3 font-semibold text-ink-900">
-                        {row.productName}
+                    <tr
+                      key={row.productName}
+                      className={`${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'} hover:bg-sky-50/40 transition-colors`}
+                    >
+                      <td className="py-2.5 px-4 font-semibold text-slate-900 print:py-2 print:px-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span>{row.productName}</span>
+                          {row.lotsCount > 0 && (
+                            <span className="text-[10px] font-medium text-slate-400">
+                              {row.lotsCount} {row.lotsCount === 1 ? 'lot' : 'lots'}
+                            </span>
+                          )}
+                        </div>
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-ink-800">
+                      <td className="py-2.5 px-4 text-right font-mono tabular-nums text-slate-800 print:py-2 print:px-3">
                         <div>{row.totalQtyKg.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                         {isDeepsea && row.boxesCount && row.boxesCount > 0 ? (
                           <div className="text-[11px] font-bold text-amber-700">
@@ -514,7 +553,7 @@ export const ProductPurchaseSummaryView: React.FC = () => {
                           </div>
                         ) : null}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums text-ink-900">
+                      <td className="py-2.5 px-4 text-right font-mono font-bold tabular-nums text-slate-900 print:py-2 print:px-3">
                         {formatINR(row.totalLandedCost)}
                       </td>
                     </tr>

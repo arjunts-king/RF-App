@@ -240,6 +240,11 @@ body.reduce-motion .card-liquid-hover:hover {
     margin: 0;
   }
 
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
   html,
   body,
   #root,
