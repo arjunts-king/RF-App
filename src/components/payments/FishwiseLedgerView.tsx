@@ -129,8 +129,11 @@ export const FishwiseLedgerView: React.FC = () => {
 
   const selectedSpecies = useMemo(() => {
     if (selectedSpeciesId === 'ALL') return undefined;
-    return allSpeciesCombined.find((s) => s.id === selectedSpeciesId);
-  }, [selectedSpeciesId, allSpeciesCombined]);
+    return (
+      speciesHeads.find((h) => h.id === selectedSpeciesId) ||
+      allSpeciesCombined.find((s) => s.id === selectedSpeciesId)
+    );
+  }, [selectedSpeciesId, speciesHeads, allSpeciesCombined]);
 
   // Filter purchases by supplier if selected
   const filteredPurchases = useMemo(() => {
@@ -220,8 +223,12 @@ export const FishwiseLedgerView: React.FC = () => {
 
   const displayName = selectedSpecies?.name || 'All Fish Species (Consolidated)';
   const displayCode = selectedSpecies?.code || 'ALL';
-  const displayCategory = selectedSpecies?.category || 'Seafood Commodity';
-  const displayScientific = selectedSpecies?.scientificName || 'Marine Finfish & Shellfish';
+  const displayCategory =
+    (selectedSpecies && 'category' in selectedSpecies ? selectedSpecies.category : undefined) ||
+    'Seafood Commodity';
+  const displayScientific =
+    (selectedSpecies && 'scientificName' in selectedSpecies ? selectedSpecies.scientificName : undefined) ||
+    'Marine Finfish & Shellfish';
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12 animate-fade-in">
@@ -298,11 +305,22 @@ export const FishwiseLedgerView: React.FC = () => {
             className="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-xl font-bold text-ink-900 focus:bg-white focus:border-sky-400 outline-none transition"
           >
             <option value="ALL">All Fish Species (Consolidated Catch Ledger)</option>
-            {allSpeciesCombined.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name} ({s.code || s.id}) · {s.category || 'Fish'}
-              </option>
-            ))}
+            {speciesHeads.length > 0 && (
+              <optgroup label="Species Heads (All Varieties)">
+                {speciesHeads.map((sh) => (
+                  <option key={sh.id} value={sh.id}>
+                    {sh.name} ({sh.code}) · Species Head
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            <optgroup label="Individual Fish / Species">
+              {allSpeciesCombined.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} ({s.code || s.id}) · {s.category || 'Fish'}
+                </option>
+              ))}
+            </optgroup>
           </select>
         </div>
 
@@ -408,10 +426,10 @@ export const FishwiseLedgerView: React.FC = () => {
             <p className="text-ink-600 italic mt-0.5">{displayScientific}</p>
             <div className="mt-2 text-ink-700 flex flex-wrap gap-4">
               <span>Category: <strong>{displayCategory}</strong></span>
-              {selectedSpecies?.hsCode && (
+              {selectedSpecies && 'hsCode' in selectedSpecies && selectedSpecies.hsCode && (
                 <span>HS Code: <strong>{selectedSpecies.hsCode}</strong></span>
               )}
-              {selectedSpecies?.productForm && (
+              {selectedSpecies && 'productForm' in selectedSpecies && selectedSpecies.productForm && (
                 <span>Form: <strong>{selectedSpecies.productForm}</strong></span>
               )}
             </div>

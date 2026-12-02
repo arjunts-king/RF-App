@@ -15,6 +15,7 @@ import type {
 } from '../types/index.ts';
 import { SAMPLE_DOCX_TEMPLATE_BASE64 } from './sampleDocxTemplateBase64.ts';
 import { formatDDMMYYYY } from './exportWordInvoice.ts';
+import { inferSpeciesHeadFromName } from '../data/speciesHeadsData.ts';
 
 export interface FishwiseLedgerStatementRow {
   id: string;
@@ -134,26 +135,59 @@ function normalizeSpeciesText(text?: string): string {
     .toLowerCase()
     .replace(/^frozen\s+/i, '')
     .replace(/\[.*?\]/g, '')
-    .replace(/\(.*?\)/g, '')
+    .replace(/\(\s*(iwp|if|iqf|iwp\/if|block)\s*\)/gi, '')
     .replace(/[^a-z0-9]/g, '')
     .trim();
 }
 
 /**
- * Robust matching between a transaction speciesId/remarks and a target species.
+ * Robust matching between a transaction speciesId/remarks and a target species or species head.
  */
 export function matchesFishSpecies(
   rawSpeciesId?: string,
   targetSpeciesId?: string,
   targetSpecies?: Species | SpeciesHead,
   itemRemarks?: string,
-  allKnownSpecies: Species[] = []
+  allKnownSpecies: Species[] = [],
+  speciesHeads: SpeciesHead[] = []
 ): boolean {
   if (!targetSpeciesId || targetSpeciesId === 'ALL') return true;
   if (!rawSpeciesId && !itemRemarks) return false;
 
   const rawClean = (rawSpeciesId || '').trim();
   const targetClean = targetSpeciesId.trim();
+
+  // 0. Species Head matching (when target is a SpeciesHead, e.g. sh-001 Ribbonfish)
+  const targetHead =
+    speciesHeads.find((h) => h.id.toLowerCase() === targetClean.toLowerCase()) ||
+    (targetSpecies && !('scientificName' in targetSpecies) && !('rawSpeciesName' in targetSpecies) && speciesHeads.some((h) => h.id === targetSpecies.id)
+      ? (targetSpecies as SpeciesHead)
+      : undefined);
+
+  if (targetHead) {
+    const matchedSp = allKnownSpecies.find(
+      (s) =>
+        s.id.toLowerCase() === rawClean.toLowerCase() ||
+        s.code.toLowerCase() === rawClean.toLowerCase() ||
+        s.name.toLowerCase() === rawClean.toLowerCase() ||
+        (s.rawSpeciesName && s.rawSpeciesName.toLowerCase() === rawClean.toLowerCase())
+    );
+    if (matchedSp?.speciesHeadId && matchedSp.speciesHeadId.toLowerCase() === targetHead.id.toLowerCase()) {
+      return true;
+    }
+    if (matchedSp?.speciesHeadName && matchedSp.speciesHeadName.trim().toLowerCase() === targetHead.name.trim().toLowerCase()) {
+      return true;
+    }
+    const inferred = inferSpeciesHeadFromName(
+      `${matchedSp?.name || ''} ${matchedSp?.rawSpeciesName || ''} ${rawClean} ${itemRemarks || ''}`,
+      matchedSp?.hsCode
+    );
+    if (inferred) {
+      if (inferred.speciesHeadId.toLowerCase() === targetHead.id.toLowerCase()) return true;
+      if (inferred.speciesHeadName.trim().toLowerCase() === targetHead.name.trim().toLowerCase()) return true;
+    }
+    return false;
+  }
 
   // 1. Exact ID equality
   if (rawClean && rawClean.toLowerCase() === targetClean.toLowerCase()) return true;
@@ -194,8 +228,10 @@ export function matchesFishSpecies(
   if (matchedInList) {
     if (matchedInList.id.toLowerCase() === targetClean.toLowerCase()) return true;
     if (targetCode && matchedInList.code.toLowerCase() === targetCode.toLowerCase()) return true;
-    const normMatched = normalizeSpeciesText(matchedInList.rawSpeciesName || matchedInList.name);
-    if (normTarget && normMatched === normTarget) return true;
+    const normMatchedRaw = normalizeSpeciesText(matchedInList.rawSpeciesName);
+    const normMatchedName = normalizeSpeciesText(matchedInList.name);
+    if (normTarget && (normMatchedRaw === normTarget || normMatchedName === normTarget)) return true;
+    if (normTargetRaw && (normMatchedRaw === normTargetRaw || normMatchedName === normTargetRaw)) return true;
   }
 
   return false;
@@ -221,6 +257,7 @@ export function buildFishwiseLedgerStatement(
     counts = [],
     speciesList = [],
     purchaseSpeciesList = [],
+    speciesHeads = [],
     startDate,
     endDate
   } = params;
@@ -238,21 +275,21 @@ export function buildFishwiseLedgerStatement(
   const matchedPurchases = purchases.filter((p) => {
     if (p.isVoided) return false;
     if (targetId === 'ALL') return true;
-    return matchesFishSpecies(p.speciesId, targetId, selectedSpecies, p.remarks, allSpeciesCombined);
+    return matchesFishSpecies(p.speciesId, targetId, selectedSpecies, p.remarks, allSpeciesCombined, speciesHeads);
   });
 
   // Filter purchase returns for target species (excluding voided)
   const matchedReturns = purchaseReturns.filter((ret) => {
     if (ret.isVoided) return false;
     if (targetId === 'ALL') return true;
-    return matchesFishSpecies(ret.speciesId, targetId, selectedSpecies, ret.detailedReason, allSpeciesCombined);
+    return matchesFishSpecies(ret.speciesId, targetId, selectedSpecies, ret.detailedReason, allSpeciesCombined, speciesHeads);
   });
 
   // Filter peeling expenses for target species (excluding voided)
   const matchedPeelingAll = peelingExpenses.filter((pe) => {
     if (pe.isVoided) return false;
     if (targetId === 'ALL') return true;
-    return matchesFishSpecies(pe.speciesId, targetId, selectedSpecies, pe.speciesName, allSpeciesCombined);
+    return matchesFishSpecies(pe.speciesId, targetId, selectedSpecies, pe.speciesName, allSpeciesCombined, speciesHeads);
   });
 
   interface RawFishEvent {
