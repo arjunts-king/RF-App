@@ -16,6 +16,7 @@ type SortKey = 'productName' | 'totalQtyKg' | 'totalLandedCost';
 export const ProductPurchaseSummaryView: React.FC = () => {
   const {
     purchases,
+    purchaseReturns,
     peelingExpenses,
     purchaseSpecies,
     species,
@@ -219,6 +220,37 @@ export const ProductPurchaseSummaryView: React.FC = () => {
       });
     }
 
+    // Deduct purchase returns for Ribbonfish Net to show net landed value
+    const purchaseById = new Map(purchases.map((p) => [p.id, p]));
+    (purchaseReturns || []).forEach((ret) => {
+      if (ret.isVoided) return;
+      if (dateFrom && ret.returnDate < dateFrom) return;
+      if (dateTo && ret.returnDate > dateTo) return;
+      if (selectedSupplierId !== 'ALL' && ret.supplierId !== selectedSupplierId) return;
+
+      const linkedPurchase = ret.purchaseId ? purchaseById.get(ret.purchaseId) : undefined;
+      if (selectedLocationId !== 'ALL' && linkedPurchase && linkedPurchase.locationId !== selectedLocationId) return;
+
+      const rawSpId = ret.speciesId || linkedPurchase?.speciesId || '';
+      const productName = resolveProductName(rawSpId, {
+        speciesId: rawSpId,
+        remarks: ret.detailedReason || linkedPurchase?.remarks,
+      } as (typeof purchases)[0]);
+      if (productName.toLowerCase() !== 'ribbonfish net') return;
+
+      const headId = resolveHeadId(
+        linkedPurchase || ({ speciesId: rawSpId } as (typeof purchases)[0]),
+        productName
+      );
+      if (selectedHeadId !== 'ALL' && headId !== selectedHeadId) return;
+      if (searchQuery.trim() && !productName.toLowerCase().includes(searchQuery.trim().toLowerCase())) return;
+
+      const cur = acc.get('ribbonfish net');
+      if (cur) {
+        cur.totalLandedCost = Math.max(0, cur.totalLandedCost - (Number(ret.returnedValue) || 0));
+      }
+    });
+
     const list = Array.from(acc.values()).map((r) => ({
       ...r,
       totalQtyKg: Number(r.totalQtyKg.toFixed(2)),
@@ -233,7 +265,7 @@ export const ProductPurchaseSummaryView: React.FC = () => {
     });
 
     return list;
-  }, [purchases, peelingExpenses, speciesMap, speciesHeads, selectedHeadId, selectedSupplierId, selectedLocationId, dateFrom, dateTo, searchQuery, sortBy, sortAsc]);
+  }, [purchases, purchaseReturns, peelingExpenses, speciesMap, speciesHeads, selectedHeadId, selectedSupplierId, selectedLocationId, dateFrom, dateTo, searchQuery, sortBy, sortAsc]);
 
   const totals = useMemo(() => {
     return summaryRows.reduce(
