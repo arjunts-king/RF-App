@@ -409,7 +409,7 @@ export function buildFishwiseLedgerStatement(
       }
     });
     matchedPeelingAll.forEach((pe) => {
-      if (pe.date < startDate) {
+      if (pe.date && pe.date < startDate) {
         openingCost += Number(pe.amount || 0);
       }
     });
@@ -417,11 +417,13 @@ export function buildFishwiseLedgerStatement(
 
   const matchedPeeling = matchedPeelingAll
     .filter((pe) => {
-      if (startDate && pe.date < startDate) return false;
-      if (endDate && pe.date > endDate) return false;
+      if (pe.date) {
+        if (startDate && pe.date < startDate) return false;
+        if (endDate && pe.date > endDate) return false;
+      }
       return true;
     })
-    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    .sort((a, b) => (a.date ? new Date(a.date).getTime() : 0) - (b.date ? new Date(b.date).getTime() : 0));
 
   const totalPeelingExpense = Number(
     matchedPeeling.reduce((s, pe) => s + Number(pe.amount || 0), 0).toFixed(2)
@@ -647,7 +649,7 @@ export function buildFishwiseLedgerExcelSheetData(
       peelRunningCost = Number((peelRunningCost + Number(pe.amount || 0)).toFixed(2));
       sheetData.push([
         pe.voucherNo,
-        formatDDMMYYYY(pe.date) || pe.date,
+        pe.date ? (formatDDMMYYYY(pe.date) || pe.date) : '—',
         'PEELING EXPENSE',
         pe.contractorOrRemarks || 'Peeling Charges',
         '',
@@ -847,7 +849,7 @@ export function buildFishwiseLedgerWordTableXml(
       return `
       <w:tr w:rsidR="00687369">
         ${buildTextCell(W[0], 'FFFBEB', pe.voucherNo, { bold: true, colorHex: 'B45309', sizeHalfPt: 14 })}
-        ${buildTextCell(W[1], 'FFFBEB', formatDDMMYYYY(pe.date) || pe.date, { sizeHalfPt: 14 })}
+        ${buildTextCell(W[1], 'FFFBEB', pe.date ? (formatDDMMYYYY(pe.date) || pe.date) : '—', { sizeHalfPt: 14 })}
         ${buildTextCell(W[2], 'FFFBEB', 'Peeling Expense', { bold: true, sizeHalfPt: 14, subText: desc })}
         ${buildTextCell(W[3], 'FFFBEB', pe.speciesName || speciesName, { sizeHalfPt: 13 })}
         ${buildTextCell(W[4], 'FFFBEB', wtLabel, { align: 'right', sizeHalfPt: 14 })}

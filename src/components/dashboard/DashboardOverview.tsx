@@ -367,7 +367,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
     if (selectedSupplierIds.length > 0 || selectedLocationIds.length > 0) return [];
     return (peelingExpenses || []).filter((pe) => {
       if (pe.isVoided) return false;
-      if (dateFilter) {
+      if (dateFilter && pe.date) {
         if (pe.date !== dateFilter && !pe.date.startsWith(dateFilter)) return false;
       }
       if (selectedSpeciesHeadIds.length > 0) {

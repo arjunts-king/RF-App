@@ -78,7 +78,7 @@ export const FishwiseLedgerView: React.FC = () => {
 
   // Peeling Expense Modal state
   const [showPeelingModal, setShowPeelingModal] = useState(false);
-  const [peelDate, setPeelDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [peelDate, setPeelDate] = useState<string>('');
   const [peelSpeciesId, setPeelSpeciesId] = useState<string>('');
   const [peelWeightKg, setPeelWeightKg] = useState<string>('');
   const [peelRatePerKg, setPeelRatePerKg] = useState<string>('');
@@ -91,7 +91,7 @@ export const FishwiseLedgerView: React.FC = () => {
         ? selectedSpeciesId
         : allSpeciesCombined[0]?.id || ''
     );
-    setPeelDate(new Date().toISOString().split('T')[0]);
+    setPeelDate('');
     setPeelWeightKg('');
     setPeelRatePerKg('');
     setPeelAmount('');
@@ -114,7 +114,7 @@ export const FishwiseLedgerView: React.FC = () => {
     const sp = allSpeciesCombined.find((s) => s.id === peelSpeciesId);
     const amt = parseFloat(peelAmount) || 0;
     const res = addPeelingExpense({
-      date: peelDate,
+      date: peelDate || undefined,
       speciesId: peelSpeciesId,
       speciesName: sp?.name || peelSpeciesId,
       weightKg: parseFloat(peelWeightKg) || undefined,
@@ -689,7 +689,7 @@ export const FishwiseLedgerView: React.FC = () => {
                     </td>
                   </tr>
                   {statement.peelingExpenses.map((pe) => {
-                    const formattedDate = pe.date ? pe.date.split('-').reverse().join('-') : '';
+                    const formattedDate = pe.date ? pe.date.split('-').reverse().join('-') : '—';
                     return (
                       <tr key={pe.id} className="bg-amber-50/30 hover:bg-amber-50/60">
                         <td className="py-2.5 px-2 print:px-1 font-bold">
@@ -803,10 +803,9 @@ export const FishwiseLedgerView: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-ink-700 mb-1">Date *</label>
+                  <label className="block font-bold text-ink-700 mb-1">Date (Optional)</label>
                   <input
                     type="date"
-                    required
                     value={peelDate}
                     onChange={(e) => setPeelDate(e.target.value)}
                     className="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-xl font-medium focus:bg-white focus:border-sky-500 outline-none"

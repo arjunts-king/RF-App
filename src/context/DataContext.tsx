@@ -3623,10 +3623,11 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
       ...data,
       id: `peel-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       voucherNo,
+      date: data.date ? data.date.trim() : undefined,
       amount: Number((Number(data.amount) || 0).toFixed(2)),
       weightKg: data.weightKg ? Number(data.weightKg) : undefined,
       ratePerKg: data.ratePerKg ? Number(data.ratePerKg) : undefined,
-      financialYear: data.financialYear || getIndianFinancialYear(data.date),
+      financialYear: data.financialYear || getIndianFinancialYear(data.date || new Date().toISOString().split('T')[0]),
       isVoided: false,
       createdAt: new Date().toISOString(),
     };

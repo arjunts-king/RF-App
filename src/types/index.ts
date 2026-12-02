@@ -284,7 +284,7 @@ export interface PurchaseReturn {
 export interface PeelingExpense {
   id: string;
   voucherNo: string; // Sequential: PEEL-0001
-  date: string; // YYYY-MM-DD
+  date?: string; // Optional YYYY-MM-DD
   speciesId: string;
   speciesName?: string;
   weightKg?: number;
