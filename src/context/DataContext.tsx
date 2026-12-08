@@ -4454,9 +4454,17 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
       ? Number(Number(settlementData.bankPreDeterminedExchangeRate).toFixed(7))
       : invoice.bankPreDeterminedExchangeRate || invoice.exchangeRate || 84.50;
 
-    const balanceRate = Number(settlementData.balanceExchangeRate) > 0
+    const isSplitBalanceEarly = Boolean(settlementData.isSplitBalance);
+    const hasBalancePaymentEarly = isSplitBalanceEarly
+      ? ((Number(settlementData.balancePart1AmountCurrency) || 0) + (Number(settlementData.balancePart2AmountCurrency) || 0)) > 0
+      : (Number(settlementData.balancePaymentAmountCurrency) || 0) > 0;
+    const hasExplicitBalanceRate =
+      settlementData.balanceExchangeRate !== undefined && Number(settlementData.balanceExchangeRate) > 0;
+    const balanceRate = hasExplicitBalanceRate
       ? Number(Number(settlementData.balanceExchangeRate).toFixed(7))
-      : invoice.balanceExchangeRate || bankRate;
+      : hasBalancePaymentEarly
+      ? (invoice.balanceExchangeRate || bankRate)
+      : 0;
 
     const advanceUSD = Number(settlementData.advanceReceivedCurrency) || 0;
     const hasExplicitAdvanceRate =
@@ -4650,7 +4658,7 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
       balanceActualPriceUSD: balanceActualPriceUSD && balanceActualPriceUSD > 0 ? balanceActualPriceUSD : undefined,
       balancePaymentAmountCurrency: balanceUSD > 0 ? balanceUSD : undefined,
       balanceShortfallUSD: balanceShortfallUSD && balanceShortfallUSD > 0 ? balanceShortfallUSD : undefined,
-      balanceExchangeRate: effectiveBalanceRate,
+      balanceExchangeRate: effectiveBalanceRate > 0 ? effectiveBalanceRate : undefined,
       balancePaymentDate: balanceUSD > 0 ? balanceDate : undefined,
       balancePaymentINR: balanceUSD > 0 ? balanceINR : undefined,
       balanceBankRef: balanceUSD > 0 ? balanceBankRef : undefined,
