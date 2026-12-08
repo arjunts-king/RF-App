@@ -99,6 +99,7 @@ export const SalesRealizationView: React.FC<{ onNavigate?: (tab: string) => void
   const [realizationTarget, setRealizationTarget] = useState<SalesInvoice | null>(null);
   const [statementTarget, setStatementTarget] = useState<SalesInvoice | null>(null);
   const [isFullStatementOpen, setIsFullStatementOpen] = useState(false);
+  const [statementInvoicesOverride, setStatementInvoicesOverride] = useState<SalesInvoice[] | null>(null);
 
   // Multi-selection state for bulk realization operations
   const [selectedInvoiceIds, setSelectedInvoiceIds] = useState<string[]>([]);
@@ -171,6 +172,29 @@ export const SalesRealizationView: React.FC<{ onNavigate?: (tab: string) => void
     } catch (err: any) {
       alert(`Full statement export failed: ${err.message || 'Unknown error'}`);
     }
+  };
+
+  const handleDownloadFilteredWordStatement = async () => {
+    const target = filteredInvoices.filter((inv) => !inv.isVoided);
+    if (target.length === 0) {
+      alert('No active invoices in the current filtered results to export.');
+      return;
+    }
+    try {
+      await exportFullRealizationToWord(target, businessSettings, bankAccounts?.[0]);
+    } catch (err: any) {
+      alert(`Filtered statement export failed: ${err.message || 'Unknown error'}`);
+    }
+  };
+
+  const handleOpenFilteredPdfStatement = () => {
+    const target = filteredInvoices.filter((inv) => !inv.isVoided);
+    if (target.length === 0) {
+      alert('No active invoices in the current filtered results to print.');
+      return;
+    }
+    setStatementInvoicesOverride(target);
+    setIsFullStatementOpen(true);
   };
   const totalInvoicedUSD = activeInvoices.reduce((s, inv) => s + inv.totalAmountCurrency, 0);
   const totalAdvanceUSD = activeInvoices.reduce((s, inv) => s + (inv.advanceReceivedCurrency || 0), 0);
@@ -811,7 +835,10 @@ export const SalesRealizationView: React.FC<{ onNavigate?: (tab: string) => void
 
             <div className="flex items-center gap-2.5">
               <button
-                onClick={() => setIsFullStatementOpen(true)}
+                onClick={() => {
+                  setStatementInvoicesOverride(null);
+                  setIsFullStatementOpen(true);
+                }}
                 className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm cursor-pointer"
                 title="Download or Print Comprehensive Full Realization Statement in A4 PDF"
               >
@@ -959,8 +986,8 @@ export const SalesRealizationView: React.FC<{ onNavigate?: (tab: string) => void
           />
         </div>
 
-        <div className="flex items-center gap-2">
-          <label className="flex items-center gap-1.5 text-xs text-ink-600 font-medium cursor-pointer">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-1.5 text-xs text-ink-600 font-medium cursor-pointer mr-1">
             <input
               type="checkbox"
               checked={showVoided}
@@ -969,6 +996,39 @@ export const SalesRealizationView: React.FC<{ onNavigate?: (tab: string) => void
             />
             <span>Show Voided</span>
           </label>
+
+          <button
+            type="button"
+            onClick={handleExportCSV}
+            disabled={filteredInvoices.length === 0}
+            className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-40 text-emerald-800 border border-emerald-200 rounded-xl text-[11px] font-bold transition inline-flex items-center gap-1.5 cursor-pointer"
+            title="Download filtered results as CSV"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>CSV ({filteredInvoices.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleOpenFilteredPdfStatement}
+            disabled={filteredInvoices.length === 0}
+            className="px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 disabled:opacity-40 text-indigo-800 border border-indigo-200 rounded-xl text-[11px] font-bold transition inline-flex items-center gap-1.5 cursor-pointer"
+            title="Download filtered results as A4 PDF"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            <span>PDF ({filteredInvoices.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleDownloadFilteredWordStatement}
+            disabled={filteredInvoices.length === 0}
+            className="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 disabled:opacity-40 text-blue-800 border border-blue-200 rounded-xl text-[11px] font-bold transition inline-flex items-center gap-1.5 cursor-pointer"
+            title="Download filtered results as Word (.docx)"
+          >
+            <FileDown className="w-3.5 h-3.5" />
+            <span>Word ({filteredInvoices.length})</span>
+          </button>
         </div>
       </div>
 
@@ -2311,12 +2371,15 @@ export const SalesRealizationView: React.FC<{ onNavigate?: (tab: string) => void
         />
       )}
 
-      {/* Full Realization & Settlement Statement Modal */}
+      {/* Full / Filtered Realization & Settlement Statement Modal */}
       {isFullStatementOpen && (
         <FullRealizationStatementModal
           isOpen={isFullStatementOpen}
-          onClose={() => setIsFullStatementOpen(false)}
-          invoices={salesInvoices}
+          onClose={() => {
+            setIsFullStatementOpen(false);
+            setStatementInvoicesOverride(null);
+          }}
+          invoices={statementInvoicesOverride ?? salesInvoices}
           settings={businessSettings}
           bankAccounts={bankAccounts}
         />
