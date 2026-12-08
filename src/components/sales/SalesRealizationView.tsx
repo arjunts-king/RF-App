@@ -1025,7 +1025,12 @@ export const SalesRealizationView: React.FC<{ onNavigate?: (tab: string) => void
                   const hasAnyRealization = advUSD > 0 || balUSD > 0 || (inv.totalRealizedCurrency || 0) > 0;
                   const bankRate = hasAnyRealization ? (inv.bankPreDeterminedExchangeRate || inv.exchangeRate || 0) : 0;
                   const advRate = hasAnyRealization ? (inv.advanceExchangeRate || bankRate) : 0;
-                  const balRate = hasAnyRealization ? (inv.balanceExchangeRate || bankRate) : 0;
+                  const onlyAdvanceReceived = advUSD > 0 && balUSD <= 0;
+                  const hasExplicitBalRate = Boolean(
+                    balUSD > 0 ||
+                    (inv.balanceExchangeRate && inv.balanceExchangeRate > 0 && (!onlyAdvanceReceived || inv.balanceExchangeRate !== inv.advanceExchangeRate))
+                  );
+                  const balRate = hasAnyRealization && hasExplicitBalRate ? (inv.balanceExchangeRate || bankRate) : 0;
                   const advINR = inv.advanceReceivedINR || (advUSD > 0 ? Number((advUSD * advRate).toFixed(2)) : 0);
                   const balINR = inv.balancePaymentINR || (balUSD > 0 ? Number((balUSD * balRate).toFixed(2)) : 0);
 
@@ -1142,9 +1147,15 @@ export const SalesRealizationView: React.FC<{ onNavigate?: (tab: string) => void
                                   Adv: —
                                 </span>
                               )}
-                              <span className="px-1.5 py-0.5 bg-emerald-50 text-emerald-800 rounded border border-emerald-200" title={`Balance Forward Rate: ₹${formatForwardRate(balRate)}`}>
-                                Bal: ₹{formatForwardRate(balRate)}
-                              </span>
+                              {balRate > 0 ? (
+                                <span className="px-1.5 py-0.5 bg-emerald-50 text-emerald-800 rounded border border-emerald-200" title={`Balance Forward Rate: ₹${formatForwardRate(balRate)}`}>
+                                  Bal: ₹{formatForwardRate(balRate)}
+                                </span>
+                              ) : (
+                                <span className="px-1.5 py-0.5 bg-gray-100 text-ink-500 rounded border border-gray-200" title="Balance Forward Rate (Nil — Only Advance Received)">
+                                  Bal: Nil
+                                </span>
+                              )}
                             </div>
                             {inv.averageRealizedExchangeRate && inv.totalRealizedCurrency > 0 && (
                               <span className="text-[9px] font-semibold text-rose-700" title={`Weighted Average Realized Rate: ₹${formatForwardRate(inv.averageRealizedExchangeRate)}`}>

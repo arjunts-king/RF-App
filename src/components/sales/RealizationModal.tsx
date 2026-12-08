@@ -34,10 +34,9 @@ export const RealizationModal: React.FC<RealizationModalProps> = ({ isOpen, onCl
   const [isStatementOpen, setIsStatementOpen] = useState<boolean>(false);
   const today = new Date().toISOString().split('T')[0];
 
-  // Pre-determined forward exchange rates with bank (advance forward rate is optional when invoice has no advance)
-  const [bankPreDeterminedExchangeRate, setBankPreDeterminedExchangeRate] = useState<string>('84.50');
+  // Pre-determined forward exchange rates with bank (advance & balance forward rates are optional)
   const [advanceExchangeRate, setAdvanceExchangeRate] = useState<string>('');
-  const [balanceExchangeRate, setBalanceExchangeRate] = useState<string>('84.50');
+  const [balanceExchangeRate, setBalanceExchangeRate] = useState<string>('');
 
   // Advance Payment (Terms of Contract vs Actual Received)
   const [advanceTermsUSD, setAdvanceTermsUSD] = useState<string>('');
@@ -75,7 +74,11 @@ export const RealizationModal: React.FC<RealizationModalProps> = ({ isOpen, onCl
       const hasAnyRealization = hasSavedAdvance || hasSavedBalance || Boolean(invoice.totalRealizedCurrency && invoice.totalRealizedCurrency > 0);
 
       const initialBankRate = hasAnyRealization ? (invoice.bankPreDeterminedExchangeRate || invoice.exchangeRate || 0) : 0;
-      const initialBalRate = hasAnyRealization ? (invoice.balanceExchangeRate || initialBankRate) : 0;
+      const initialBalRate = hasAnyRealization
+        ? (hasSavedBalance
+            ? (invoice.balanceExchangeRate || initialBankRate)
+            : (invoice.balanceExchangeRate && invoice.balanceExchangeRate !== invoice.advanceExchangeRate ? invoice.balanceExchangeRate : 0))
+        : 0;
       const hasExplicitAdvRate = Boolean(
         hasAnyRealization &&
         invoice.advanceExchangeRate &&
@@ -83,7 +86,6 @@ export const RealizationModal: React.FC<RealizationModalProps> = ({ isOpen, onCl
         (hasSavedAdvance || invoice.advanceExchangeRate !== initialBalRate)
       );
 
-      setBankPreDeterminedExchangeRate(initialBankRate > 0 ? String(initialBankRate) : '');
       setAdvanceExchangeRate(hasExplicitAdvRate ? String(invoice.advanceExchangeRate) : '');
       setBalanceExchangeRate(initialBalRate > 0 ? String(initialBalRate) : '');
 
@@ -133,10 +135,11 @@ export const RealizationModal: React.FC<RealizationModalProps> = ({ isOpen, onCl
 
   if (!invoice) return null;
 
-  const currentBankRate = parseFloat(bankPreDeterminedExchangeRate) || 0;
   const parsedAdvRate = parseFloat(advanceExchangeRate);
   const hasAdvForwardRate = advanceExchangeRate.trim() !== '' && !isNaN(parsedAdvRate) && parsedAdvRate > 0;
-  const currentBalRate = parseFloat(balanceExchangeRate) || currentBankRate;
+  const parsedBalRate = parseFloat(balanceExchangeRate);
+  const hasBalForwardRate = balanceExchangeRate.trim() !== '' && !isNaN(parsedBalRate) && parsedBalRate > 0;
+  const currentBalRate = hasBalForwardRate ? parsedBalRate : 0;
   const currentAdvRate = hasAdvForwardRate ? parsedAdvRate : currentBalRate;
 
   const currentAdvTermsUSD = parseFloat(advanceTermsUSD) || 0;
@@ -272,7 +275,7 @@ export const RealizationModal: React.FC<RealizationModalProps> = ({ isOpen, onCl
     const res = updateInvoiceSettlement(invoice.id, {
       bankPreDeterminedExchangeRate: Number(weightedAverageRate.toFixed(7)),
       advanceExchangeRate: hasAdvForwardRate ? parsedAdvRate : undefined,
-      balanceExchangeRate: Number(effectiveBalRate.toFixed(7)),
+      balanceExchangeRate: effectiveBalRate > 0 ? Number(effectiveBalRate.toFixed(7)) : undefined,
       advanceTermsUSD: currentAdvTermsUSD > 0 ? currentAdvTermsUSD : undefined,
       advanceReceivedCurrency: currentAdvUSD > 0 ? currentAdvUSD : undefined,
       advanceShortfallUSD: isSettled && advShortfallUSD > 0 ? advShortfallUSD : undefined,
@@ -345,9 +348,15 @@ export const RealizationModal: React.FC<RealizationModalProps> = ({ isOpen, onCl
                   Adv: N/A
                 </span>
               )}
-              <span className="text-emerald-700 bg-emerald-50 px-1 py-0.5 rounded border border-emerald-200" title="Balance Forward Rate">
-                Bal: ₹{effectiveBalRate.toFixed(2)}
-              </span>
+              {effectiveBalRate > 0 ? (
+                <span className="text-emerald-700 bg-emerald-50 px-1 py-0.5 rounded border border-emerald-200" title="Balance Forward Rate">
+                  Bal: ₹{effectiveBalRate.toFixed(2)}
+                </span>
+              ) : (
+                <span className="text-ink-500 bg-gray-100 px-1 py-0.5 rounded border border-gray-200" title="Balance Forward Rate (Nil — Only Advance Received)">
+                  Bal: Nil
+                </span>
+              )}
             </div>
             <span className="text-[10px] text-ink-500 mt-0.5 block">
               Avg: ₹{weightedAverageRate.toFixed(2)} / {invoice.currency}
@@ -483,7 +492,7 @@ export const RealizationModal: React.FC<RealizationModalProps> = ({ isOpen, onCl
 
             <div>
               <label className="block text-[11px] font-bold text-emerald-900 mb-1">
-                Balance Forward Rate (INR/{invoice.currency}) <span className="text-rose-600">*</span>
+                Balance Forward Rate (INR/{invoice.currency})
               </label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 font-bold text-ink-500">₹</span>
@@ -493,14 +502,13 @@ export const RealizationModal: React.FC<RealizationModalProps> = ({ isOpen, onCl
                   min="0.0000001"
                   value={balanceExchangeRate}
                   onChange={(e) => setBalanceExchangeRate(e.target.value)}
-                  placeholder="e.g. 84.7500000"
-                  required
+                  placeholder="Optional — leave blank if only advance received"
                   disabled={!permissions.canManageSalesRealization}
                   className="w-full pl-8 pr-3 py-2 bg-white border border-emerald-200 rounded-xl font-bold text-xs outline-none focus:border-emerald-600"
                 />
               </div>
               <p className="text-[10px] text-ink-500 mt-1">
-                Forward contract booking rate agreed with bank for remaining balance (up to 7 decimals).
+                Optional — forward contract booking rate agreed with bank for remaining balance (up to 7 decimals).
               </p>
             </div>
 

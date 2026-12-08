@@ -335,7 +335,9 @@ export const RealizationStatementModal: React.FC<RealizationStatementModalProps>
                 <div className="p-2.5 bg-emerald-50/40">
                   <span className="text-[10px] text-emerald-700 font-medium block">Balance Forward Rate</span>
                   <span className="text-xs sm:text-sm font-extrabold text-emerald-900 font-mono block mt-0.5">
-                    ₹{formatRate(balRate)}
+                    {advReceivedUSD > 0 && balReceivedUSD <= 0 && (!invoice.balanceExchangeRate || invoice.balanceExchangeRate <= 0 || invoice.balanceExchangeRate === invoice.advanceExchangeRate)
+                      ? 'Nil'
+                      : `₹${formatRate(balRate)}`}
                   </span>
                 </div>
                 <div className="p-2.5">
