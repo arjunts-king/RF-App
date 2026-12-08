@@ -172,8 +172,8 @@ export const FullRealizationStatementModal: React.FC<FullRealizationStatementMod
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 animate-fade-in print:p-0 print:bg-white print:static">
-      <div className="bg-ink-900/40 fixed inset-0" onClick={onClose} />
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 animate-fade-in print:p-0 print:bg-white print:static print:block">
+      <div className="bg-ink-900/40 fixed inset-0 print:hidden" onClick={onClose} />
 
       <div className="relative bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-[1240px] my-4 max-h-[95vh] flex flex-col overflow-hidden z-10 print:max-h-none print:shadow-none print:border-none print:my-0 print:w-full print:max-w-none">
         {/* Top Floating Action Toolbar - Hidden on Print */}

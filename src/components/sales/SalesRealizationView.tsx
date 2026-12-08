@@ -615,7 +615,8 @@ export const SalesRealizationView: React.FC<{ onNavigate?: (tab: string) => void
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12 animate-fade-in">
+    <>
+    <div className="space-y-6 max-w-7xl mx-auto pb-12 animate-fade-in print:hidden">
       {/* Figma Header Block */}
       <PageHeader
         title="Realization & Settlement"
@@ -2349,6 +2350,7 @@ export const SalesRealizationView: React.FC<{ onNavigate?: (tab: string) => void
           </div>
         </div>
       )}
+    </div>
 
       {/* Manual Realization & Settlement Modal */}
       {realizationTarget && (
@@ -2816,6 +2818,6 @@ export const SalesRealizationView: React.FC<{ onNavigate?: (tab: string) => void
           </div>
         </div>
       </Modal>
-    </div>
+    </>
   );
 };
