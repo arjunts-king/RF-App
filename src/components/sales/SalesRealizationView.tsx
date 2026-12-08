@@ -26,6 +26,7 @@ import {
   calculateReceivablesCollectionAnalysis,
   getSettledInvoiceShortfallBreakdown
 } from '../../utils/collectionAnalysis';
+import { resolveSpeciesHead } from '../../utils/performanceHelpers';
 import {
   Search,
   Download,
@@ -57,6 +58,8 @@ import {
 export const SalesRealizationView: React.FC<{ onNavigate?: (tab: string) => void }> = ({ onNavigate }) => {
   const {
     salesInvoices,
+    species,
+    speciesHeads,
     customers,
     ports,
     bankAccounts,
@@ -1033,6 +1036,25 @@ export const SalesRealizationView: React.FC<{ onNavigate?: (tab: string) => void
                   const rowShortfallTotal = shortfallBreakdown.totalShortfallUSD;
                   const rowUnrealizedUSD = isRowSettled ? 0 : shortfallBreakdown.unrealizedBalanceUSD;
 
+                  const headNames: string[] = [];
+                  if (inv.lineItems && inv.lineItems.length > 0) {
+                    inv.lineItems.forEach((line) => {
+                      const resolved = resolveSpeciesHead(
+                        line.speciesId,
+                        line.productDescription,
+                        species,
+                        speciesHeads,
+                        line.hsCode
+                      );
+                      if (resolved.headName && !headNames.includes(resolved.headName)) {
+                        headNames.push(resolved.headName);
+                      }
+                    });
+                  } else if (inv.commodityDescription) {
+                    const resolved = resolveSpeciesHead(undefined, inv.commodityDescription, species, speciesHeads);
+                    if (resolved.headName) headNames.push(resolved.headName);
+                  }
+
                   return (
                     <tr
                       key={inv.id}
@@ -1060,6 +1082,18 @@ export const SalesRealizationView: React.FC<{ onNavigate?: (tab: string) => void
                         <div className="text-[11px] text-ink-600 font-medium whitespace-nowrap mt-0.5">
                           {inv.invoiceDate}
                         </div>
+                        {headNames.length > 0 && (
+                          <div className="flex flex-wrap gap-1 mt-1 max-w-[170px]">
+                            {headNames.map((hn) => (
+                              <span
+                                key={hn}
+                                className="inline-block px-1.5 py-0.5 text-[9.5px] font-bold rounded bg-sky-50 text-sky-800 border border-sky-200/80 whitespace-nowrap"
+                              >
+                                {hn}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                         {inv.salesOrderNo && (
                           <div className="text-[10px] text-blue-700 font-mono font-semibold">SO: {inv.salesOrderNo}</div>
                         )}
