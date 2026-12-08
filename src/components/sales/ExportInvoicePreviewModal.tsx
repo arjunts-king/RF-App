@@ -397,10 +397,22 @@ export const ExportInvoicePreviewModal: React.FC<ExportInvoicePreviewModalProps>
                   </tr>
                 ))}
 
+                {/* Optional Discount Row */}
+                {invoice.discountAmount && invoice.discountAmount > 0 ? (
+                  <tr className="border-t border-black font-semibold text-amber-900">
+                    <td colSpan={4} className="border-r border-black p-1.5 text-right uppercase tracking-wider text-[10px]">
+                      Less: Discount ({currency})
+                    </td>
+                    <td className="p-1.5 text-right tabular-nums text-xs">
+                      -{Number(invoice.discountAmount).toFixed(2)}
+                    </td>
+                  </tr>
+                ) : null}
+
                 {/* ROW 14: TOTAL Row */}
                 <tr className="border-t-2 border-b border-black font-bold">
                   <td className="border-r border-black p-1.5 text-center tracking-wider">
-                    TOTAL
+                    {invoice.discountAmount && invoice.discountAmount > 0 ? 'FINAL TOTAL' : 'TOTAL'}
                   </td>
                   <td className="border-r border-black p-1.5 text-center tabular-nums">
                     {totalCartons}
@@ -426,7 +438,14 @@ export const ExportInvoicePreviewModal: React.FC<ExportInvoicePreviewModalProps>
                       <span>Gross weight Kgs : &nbsp;{typeof grossWeightKg === 'number' && grossWeightKg > 0 ? grossWeightKg.toFixed(3) : (grossWeightKg || '')}</span>
                     </div>
                   </td>
-                  <td></td>
+                  <td className="p-2 align-bottom text-right tabular-nums">
+                    {invoice.discountAmount && invoice.discountAmount > 0 ? (
+                      <div className="text-[10px]">
+                        <span className="block text-ink-600 uppercase">Final Value</span>
+                        <span className="font-black text-xs">{currency} {totalAmountCurrency.toFixed(2)}</span>
+                      </div>
+                    ) : null}
+                  </td>
                 </tr>
 
                 {/* ROW 16: Amount in Words */}

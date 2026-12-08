@@ -1186,6 +1186,11 @@ export const SalesRealizationView: React.FC<{ onNavigate?: (tab: string) => void
                         <div className="font-black text-ink-950 tabular-nums">
                           {inv.currency} {inv.totalAmountCurrency.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                         </div>
+                        {inv.discountAmount && inv.discountAmount > 0 ? (
+                          <div className="text-[10px] text-amber-700 font-bold tabular-nums">
+                            After Disc: -{inv.currency} {inv.discountAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          </div>
+                        ) : null}
                         <div className="text-[10px] text-ink-500 font-medium tabular-nums">
                           {formatKg(inv.totalWeightKg)}
                         </div>

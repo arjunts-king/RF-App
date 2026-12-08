@@ -377,11 +377,15 @@ export const SalesReportsHub: React.FC = () => {
         const lineUsd = Number(l.amountCurrency) || 0;
         const lineWt = Number(l.weightKg) || 0;
         const lineRatio =
-          invFullUsd > 0
-            ? lineUsd / invFullUsd
+          invLineUsdSum > 0
+            ? lineUsd / invLineUsdSum
             : invFullWt > 0
             ? lineWt / invFullWt
             : 0;
+        const adjustedLineUsd =
+          invLineUsdSum > 0 && Math.abs(invFullUsd - invLineUsdSum) > 0.01
+            ? Number((invFullUsd * lineRatio).toFixed(2))
+            : lineUsd;
         const sharePct = lineRatio * 100;
         const lineRealizedINR =
           (inv.totalRealizedINR || 0) > 0
@@ -416,7 +420,7 @@ export const SalesReportsHub: React.FC = () => {
           cartonsCount: l.cartonsCount,
           weightKg: l.weightKg,
           ratePerKg: l.ratePerKg,
-          amountCurrency: l.amountCurrency,
+          amountCurrency: adjustedLineUsd,
           invoiceTotalUSD: inv.totalAmountCurrency,
           invoiceTotalWeightKg: inv.totalWeightKg,
           lineSharePct: sharePct
@@ -1242,11 +1246,14 @@ export const SalesReportsHub: React.FC = () => {
       let salesWeight = 0;
       let salesUSD = 0;
       matchedInvoices.forEach((inv) => {
+        const invLineSum = inv.lineItems.reduce((s, li) => s + (Number(li.amountCurrency) || 0), 0);
+        const invFull = Number(inv.totalAmountCurrency) > 0 ? Number(inv.totalAmountCurrency) : invLineSum;
+        const scale = invLineSum > 0 && Math.abs(invFull - invLineSum) > 0.01 ? invFull / invLineSum : 1;
         inv.lineItems
           .filter((l) => l.speciesId === sp.id || (l.productDescription && l.productDescription.toLowerCase().includes(sp.name.toLowerCase())))
           .forEach((l) => {
             salesWeight += l.weightKg;
-            salesUSD += l.amountCurrency;
+            salesUSD += (Number(l.amountCurrency) || 0) * scale;
           });
       });
 

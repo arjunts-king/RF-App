@@ -683,6 +683,11 @@ export const SalesInvoiceList: React.FC<SalesInvoiceListProps> = ({ onNavigate, 
                         <div className="font-black text-rose-950 tabular-nums">
                           {inv.currency} {inv.totalAmountCurrency.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                         </div>
+                        {inv.discountAmount && inv.discountAmount > 0 ? (
+                          <div className="text-[10px] text-amber-700 font-bold tabular-nums">
+                            After Disc: -{inv.currency} {inv.discountAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          </div>
+                        ) : null}
                         {(inv.realizationStatus === 'Fully Realized' || (inv.totalRealizedINR && inv.totalRealizedINR > 0)) ? (
                           <div className="text-[10px] text-emerald-700 font-bold tabular-nums">
                             Realized: ₹{inv.totalRealizedINR.toLocaleString()}
@@ -914,6 +919,32 @@ export const SalesInvoiceList: React.FC<SalesInvoiceListProps> = ({ onNavigate, 
                                     );
                                   })}
                                 </tbody>
+                                <tfoot className="bg-rose-50/60 border-t-2 border-rose-200 text-xs font-bold">
+                                  {inv.discountAmount && inv.discountAmount > 0 ? (
+                                    <tr className="text-amber-800 border-b border-rose-100">
+                                      <td colSpan={6} className="py-1.5 px-2 text-right uppercase text-[10px]">
+                                        Discount Applied:
+                                      </td>
+                                      <td className="py-1.5 px-2 text-right font-mono tabular-nums">
+                                        -{inv.currency} {inv.discountAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                      </td>
+                                      <td></td>
+                                    </tr>
+                                  ) : null}
+                                  <tr className="text-rose-950">
+                                    <td colSpan={4} className="py-2 px-2 uppercase text-[10px] tracking-wider">
+                                      Final Invoice Value (Net Wt: {formatKg(inv.netWeightKg ?? inv.totalWeightKg)})
+                                    </td>
+                                    <td className="py-2 px-2 text-right font-mono tabular-nums">
+                                      {formatKg(inv.netWeightKg ?? inv.totalWeightKg)}
+                                    </td>
+                                    <td></td>
+                                    <td className="py-2 px-2 text-right font-mono font-black tabular-nums">
+                                      {inv.currency} {inv.totalAmountCurrency.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </td>
+                                    <td></td>
+                                  </tr>
+                                </tfoot>
                               </table>
                             </div>
                           </div>
