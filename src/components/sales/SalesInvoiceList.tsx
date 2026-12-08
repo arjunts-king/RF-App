@@ -683,11 +683,6 @@ export const SalesInvoiceList: React.FC<SalesInvoiceListProps> = ({ onNavigate, 
                         <div className="font-black text-rose-950 tabular-nums">
                           {inv.currency} {inv.totalAmountCurrency.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                         </div>
-                        {inv.discountAmount && inv.discountAmount > 0 ? (
-                          <div className="text-[10px] text-amber-700 font-bold tabular-nums">
-                            After Disc: -{inv.currency} {inv.discountAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                          </div>
-                        ) : null}
                         {(inv.realizationStatus === 'Fully Realized' || (inv.totalRealizedINR && inv.totalRealizedINR > 0)) ? (
                           <div className="text-[10px] text-emerald-700 font-bold tabular-nums">
                             Realized: ₹{inv.totalRealizedINR.toLocaleString()}
