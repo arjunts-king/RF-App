@@ -4089,7 +4089,9 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
 
     const totalCartons = computedLines.reduce((s, l) => s + l.cartonsCount, 0);
     const totalWeightKg = Number(computedLines.reduce((s, l) => s + l.weightKg, 0).toFixed(2));
-    const totalAmountCurrency = Number(computedLines.reduce((s, l) => s + l.amountCurrency, 0).toFixed(2));
+    const grossAmountCurrency = Number(computedLines.reduce((s, l) => s + l.amountCurrency, 0).toFixed(2));
+    const discountAmount = Math.max(0, Number(invoiceData.discountAmount) || 0);
+    const totalAmountCurrency = Math.max(0, Number((grossAmountCurrency - discountAmount).toFixed(2)));
     const totalFobValueCurrency =
       invoiceData.totalFobValueCurrency !== undefined && Number(invoiceData.totalFobValueCurrency) > 0
         ? Number(invoiceData.totalFobValueCurrency)
@@ -4157,6 +4159,7 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
       lineItems: computedLines,
       totalCartons,
       totalWeightKg,
+      discountAmount: discountAmount > 0 ? discountAmount : undefined,
       totalAmountCurrency,
       totalFobValueCurrency,
       totalFobValueINR,
@@ -4259,7 +4262,12 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
 
     const totalCartons = computedLines.reduce((s, l) => s + l.cartonsCount, 0);
     const totalWeightKg = Number(computedLines.reduce((s, l) => s + l.weightKg, 0).toFixed(2));
-    const totalAmountCurrency = Number(computedLines.reduce((s, l) => s + l.amountCurrency, 0).toFixed(2));
+    const grossAmountCurrency = Number(computedLines.reduce((s, l) => s + l.amountCurrency, 0).toFixed(2));
+    const discountAmount =
+      updates.discountAmount !== undefined
+        ? Math.max(0, Number(updates.discountAmount) || 0)
+        : Math.max(0, Number(existing.discountAmount) || 0);
+    const totalAmountCurrency = Math.max(0, Number((grossAmountCurrency - discountAmount).toFixed(2)));
     const totalFobValueCurrency = updates.totalFobValueCurrency !== undefined && Number(updates.totalFobValueCurrency) > 0
       ? Number(updates.totalFobValueCurrency)
       : (existing.totalFobValueCurrency !== undefined && Number(existing.totalFobValueCurrency) > 0
@@ -4303,6 +4311,7 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
       lineItems: computedLines,
       totalCartons,
       totalWeightKg,
+      discountAmount: discountAmount > 0 ? discountAmount : undefined,
       totalAmountCurrency,
       totalFobValueCurrency,
       totalFobValueINR,

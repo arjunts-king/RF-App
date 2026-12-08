@@ -514,6 +514,14 @@ export const PerformanceProvider: React.FC<{ children: React.ReactNode; financia
           headGroups.set(headId, cur);
         }
 
+        const grossLinesUsd = Array.from(headGroups.values()).reduce((s, h) => s + h.salesUSD, 0);
+        if (grossLinesUsd > 0 && totalSalesUSD > 0 && Math.abs(totalSalesUSD - grossLinesUsd) > 0.01) {
+          const discountScale = totalSalesUSD / grossLinesUsd;
+          headGroups.forEach((h) => {
+            h.salesUSD = Number((h.salesUSD * discountScale).toFixed(2));
+          });
+        }
+
         const headList = Array.from(headGroups.values()).sort((a, b) => b.weightKg - a.weightKg);
         const primaryHead = headList[0] || {
           headId: '__unmapped__',

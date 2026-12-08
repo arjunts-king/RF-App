@@ -403,7 +403,11 @@ export const SalesDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
     }
 
     const matchedWeight = matchingLines.reduce((ls, l) => ls + (Number(l.weightKg) || 0), 0);
-    const matchedUsd = matchingLines.reduce((ls, l) => ls + (Number(l.amountCurrency) || 0), 0);
+    const rawMatchedUsd = matchingLines.reduce((ls, l) => ls + (Number(l.amountCurrency) || 0), 0);
+    const matchedUsd =
+      lineUsdSum > 0 && fullUsd > 0 && Math.abs(fullUsd - lineUsdSum) > 0.01
+        ? Number(((rawMatchedUsd / lineUsdSum) * fullUsd).toFixed(2))
+        : rawMatchedUsd;
     const effectiveMatchedWeight = matchedWeight > 0 ? matchedWeight : fullWeight;
     const effectiveMatchedUsd = matchedUsd > 0 ? matchedUsd : fullUsd;
     const ratio =
