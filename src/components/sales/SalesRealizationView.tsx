@@ -7,6 +7,7 @@ import { PageHeader } from '../common/PageHeader';
 import { BentoCard } from '../common/BentoCard';
 import { StatusBadge } from '../common/StatusBadge';
 import { Modal } from '../common/Modal';
+import { MultiSelectFilter } from '../common/MultiSelectFilter';
 import { RealizationModal } from './RealizationModal';
 import { RealizationStatementModal } from './RealizationStatementModal';
 import { FullRealizationStatementModal } from './FullRealizationStatementModal';
@@ -67,7 +68,7 @@ export const SalesRealizationView: React.FC<{ onNavigate?: (tab: string) => void
 
   const [searchTerm, setSearchTerm] = useState('');
   const [customerFilter, setCustomerFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('');
+  const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
   const [showVoided, setShowVoided] = useState(false);
 
   // View mode switcher: Settlement Register vs Receivables Collection Period Analysis vs Shortfall Breakup
@@ -118,7 +119,7 @@ export const SalesRealizationView: React.FC<{ onNavigate?: (tab: string) => void
     if (showVoided && !inv.isVoided) return false;
 
     if (customerFilter && inv.consigneeId !== customerFilter) return false;
-    if (statusFilter && inv.realizationStatus !== statusFilter) return false;
+    if (selectedStatuses.length > 0 && !selectedStatuses.includes(inv.realizationStatus)) return false;
 
     if (searchTerm) {
       const q = searchTerm.toLowerCase();
@@ -940,16 +941,19 @@ export const SalesRealizationView: React.FC<{ onNavigate?: (tab: string) => void
             ))}
           </select>
 
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="text-xs font-medium px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:bg-white focus:border-rose-400 outline-none transition"
-          >
-            <option value="">All Settlement Statuses</option>
-            <option value="Fully Realized">Fully Realized (100% Settled)</option>
-            <option value="Partially Realized">Partially Realized (Advance Received)</option>
-            <option value="Not Realized">Not Realized (Pending Wire)</option>
-          </select>
+          <MultiSelectFilter
+            label="All Settlement Statuses"
+            options={[
+              { id: 'Fully Realized', label: 'Fully Realized (100% Settled)' },
+              { id: 'Partially Realized', label: 'Partially Realized (Advance Received)' },
+              { id: 'Not Realized', label: 'Not Realized (Pending Wire)' },
+            ]}
+            selectedIds={selectedStatuses}
+            onChange={setSelectedStatuses}
+            placeholder="Filter statuses..."
+            badgeColor="emerald"
+            className="min-w-[220px]"
+          />
         </div>
 
         <div className="flex items-center gap-2">
