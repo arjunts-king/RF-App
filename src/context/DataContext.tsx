@@ -962,6 +962,23 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
           clean.totalRealizedINR = 0;
         }
 
+        // Reconcile invoice-level discountAmount so totalAmountCurrency & balanceRealizationCurrency reflect post-discount value
+        if (clean.discountAmount && Number(clean.discountAmount) > 0 && Array.isArray(clean.lineItems) && clean.lineItems.length > 0) {
+          const grossLinesUsd = Number(
+            clean.lineItems.reduce((s, l) => s + (Number(l.amountCurrency) || 0), 0).toFixed(2)
+          );
+          const expectedNet = Math.max(0, Number((grossLinesUsd - Number(clean.discountAmount)).toFixed(2)));
+          if (Math.abs((Number(clean.totalAmountCurrency) || 0) - expectedNet) > 0.01) {
+            clean.totalAmountCurrency = expectedNet;
+            const realized = Number(clean.totalRealizedCurrency) || 0;
+            const hasBal = Boolean((clean.balancePaymentAmountCurrency || 0) > 0 || clean.realizations?.some((r) => r.paymentType === 'Balance' && r.realizedAmountCurrency > 0));
+            clean.balanceRealizationCurrency = hasBal ? 0 : Math.max(0, Number((expectedNet - realized).toFixed(2)));
+            if (clean.exchangeRate > 0) {
+              clean.estimatedAmountINR = Number((expectedNet * clean.exchangeRate).toFixed(2));
+            }
+          }
+        }
+
         // Specific overrides for Invoice 35 and Invoice 53: remove shortfall as unrealized, show as Fully Realized with exact shortfall
         if (
           clean.invoiceNo.includes('35/26-27') &&

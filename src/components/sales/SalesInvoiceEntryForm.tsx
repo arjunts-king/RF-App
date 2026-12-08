@@ -663,7 +663,7 @@ export const SalesInvoiceEntryForm: React.FC<SalesInvoiceEntryFormProps> = ({
       signatureDate: signatureDate || invoiceDate,
       totalCartons,
       totalWeightKg,
-      discountAmount: discountVal > 0 ? discountVal : undefined,
+      discountAmount: discountVal,
       totalAmountCurrency,
       totalFobValueCurrency: finalFobUSD,
       totalFobValueINR: finalFobINR,
