@@ -164,6 +164,7 @@ export const SalesInvoiceEntryForm: React.FC<SalesInvoiceEntryFormProps> = ({
   // --- Section 5B: Commercial FOB Valuation (Invoice-Level Single Item) ---
   const [totalFobValueINR, setTotalFobValueINR] = useState<number | ''>('');
   const [totalFobValueCurrencyInput, setTotalFobValueCurrencyInput] = useState<number | ''>('');
+  const [discountAmount, setDiscountAmount] = useState<number | ''>('');
 
   // --- Section 6: Factory, Statutory Declaration & Signatory ---
   const [amountInWordsCustom, setAmountInWordsCustom] = useState('');
@@ -278,6 +279,7 @@ export const SalesInvoiceEntryForm: React.FC<SalesInvoiceEntryFormProps> = ({
 
     setTotalFobValueINR(invoiceToEdit.totalFobValueINR !== undefined ? invoiceToEdit.totalFobValueINR : '');
     setTotalFobValueCurrencyInput(invoiceToEdit.totalFobValueCurrency !== undefined ? invoiceToEdit.totalFobValueCurrency : '');
+    setDiscountAmount(invoiceToEdit.discountAmount !== undefined ? invoiceToEdit.discountAmount : '');
 
     setFactoryNameAndAddress(
       invoiceToEdit.factoryNameAndAddress ||
@@ -581,7 +583,9 @@ export const SalesInvoiceEntryForm: React.FC<SalesInvoiceEntryFormProps> = ({
 
   const totalCartons = lines.reduce((s, l) => s + (parseInt(String(l.cartonsCount)) || 0), 0);
   const totalWeightKg = Number(lines.reduce((s, l) => s + (parseFloat(String(l.weightKg)) || 0), 0).toFixed(2));
-  const totalAmountCurrency = Number(computedLines.reduce((s, l) => s + l.computedAmount, 0).toFixed(2));
+  const grossAmountCurrency = Number(computedLines.reduce((s, l) => s + l.computedAmount, 0).toFixed(2));
+  const discountVal = Math.max(0, Number(discountAmount) || 0);
+  const totalAmountCurrency = Math.max(0, Number((grossAmountCurrency - discountVal).toFixed(2)));
   const parsedRate = exchangeRate.trim() !== '' ? parseFloat(exchangeRate) : undefined;
   const currentRate = parsedRate !== undefined && !isNaN(parsedRate) && parsedRate > 0 ? parsedRate : undefined;
   const estimatedAmountINR = currentRate ? Number((totalAmountCurrency * currentRate).toFixed(2)) : 0;
@@ -659,6 +663,7 @@ export const SalesInvoiceEntryForm: React.FC<SalesInvoiceEntryFormProps> = ({
       signatureDate: signatureDate || invoiceDate,
       totalCartons,
       totalWeightKg,
+      discountAmount: discountVal > 0 ? discountVal : undefined,
       totalAmountCurrency,
       totalFobValueCurrency: finalFobUSD,
       totalFobValueINR: finalFobINR,
@@ -667,7 +672,7 @@ export const SalesInvoiceEntryForm: React.FC<SalesInvoiceEntryFormProps> = ({
         const w = parseFloat(String(l.weightKg)) || 0;
         const r = parseFloat(String(l.ratePerKg)) || 0;
         const lineAmt = Number((w * r).toFixed(2));
-        const ratio = totalAmountCurrency > 0 ? (lineAmt / totalAmountCurrency) : (linesToProcess.length > 0 ? 1 / linesToProcess.length : 1);
+        const ratio = grossAmountCurrency > 0 ? (lineAmt / grossAmountCurrency) : (linesToProcess.length > 0 ? 1 / linesToProcess.length : 1);
 
         let resolvedSpeciesId = l.speciesId;
         if (!resolvedSpeciesId) {
@@ -842,6 +847,7 @@ export const SalesInvoiceEntryForm: React.FC<SalesInvoiceEntryFormProps> = ({
     setESealNo('');
     setTotalFobValueINR('');
     setTotalFobValueCurrencyInput('');
+    setDiscountAmount('');
     setLines([createBlankLine(0)]);
   };
 
@@ -1812,9 +1818,40 @@ export const SalesInvoiceEntryForm: React.FC<SalesInvoiceEntryFormProps> = ({
               ))}
             </tbody>
             <tfoot>
+              {discountVal > 0 && (
+                <tr className="bg-gray-50/70 font-semibold border-t border-gray-200 text-ink-700 text-xs">
+                  <td colSpan={3} className="py-2 px-3 uppercase tracking-wider">
+                    Gross Subtotal (Before Discount)
+                  </td>
+                  <td className="py-2 px-3 text-right">{totalCartons}</td>
+                  <td className="py-2 px-3 text-right">{totalWeightKg.toFixed(3)} Kgs</td>
+                  <td className="py-2 px-3 text-right">-</td>
+                  <td className="py-2 px-3 text-right font-mono">
+                    {currency} {grossAmountCurrency.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </td>
+                  <td></td>
+                </tr>
+              )}
+              <tr className="bg-amber-50/50 border-t border-gray-200 text-xs">
+                <td colSpan={6} className="py-2 px-3 text-right font-bold text-amber-900 uppercase tracking-wider">
+                  Discount ({currency}) — Optional:
+                </td>
+                <td className="py-1.5 px-3 text-right">
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="0.00"
+                    value={discountAmount}
+                    onChange={(e) => setDiscountAmount(e.target.value === '' ? '' : Math.max(0, parseFloat(e.target.value) || 0))}
+                    className="w-28 px-2 py-1 text-right font-mono font-bold text-amber-900 bg-white border border-amber-300 rounded-lg focus:border-rose-500 outline-none"
+                  />
+                </td>
+                <td></td>
+              </tr>
               <tr className="bg-rose-50/50 font-bold border-t border-gray-200 text-ink-900">
                 <td colSpan={3} className="py-2.5 px-3 uppercase tracking-wider text-rose-800">
-                  TOTAL (Row 14)
+                  {discountVal > 0 ? 'TOTAL AFTER DISCOUNT (Row 14)' : 'TOTAL (Row 14)'}
                 </td>
                 <td className="py-2.5 px-3 text-right">{totalCartons}</td>
                 <td className="py-2.5 px-3 text-right">{totalWeightKg.toFixed(3)} Kgs</td>

@@ -460,7 +460,8 @@ export interface SalesInvoice {
   // Server-calculated invoice totals (read-only)
   totalCartons: number;
   totalWeightKg: number;
-  totalAmountCurrency: number; // Total Amount in USD
+  discountAmount?: number; // Optional invoice-level discount in invoice currency
+  totalAmountCurrency: number; // Total Amount in USD (after discount)
   totalFobValueCurrency: number; // Total FOB Value in USD
   totalFobValueINR?: number; // Total FOB Value in Indian Rupees
   totalPurchaseValueCurrency?: number; // Total Raw Purchase Value in USD
