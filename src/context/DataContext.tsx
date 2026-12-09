@@ -6137,48 +6137,75 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
       const countVal = getFlexibleValue(row, ['countcodeorname', 'count', 'countname', 'piececount', 'counts', 'pcs']);
 
       // Extract explicit Fish Purchase / Base Catch Value from Excel if present
-      const explicitFishPurchase = parseNumeric(
-        getFlexibleValue(row, [
-          'fishpurchasetotalinr',
-          'fishpurchasetotal',
-          'fishpurchasevalueinr',
-          'fishpurchasevalue',
-          'fishpurchaseinr',
-          'fishpurchase',
-          'totalfishpurchaseinr',
-          'totalfishpurchase',
-          'totalfishvalueinr',
-          'totalfishvalue',
-          'totalfishamountinr',
-          'totalfishamount',
-          'fishamountinr',
-          'fishamount',
-          'fishcostinr',
-          'fishcost',
-          'basepurchasevalueinr',
-          'basepurchasevalue',
-          'rawpurchasevalueinr',
-          'rawpurchasevalue',
-          'rawcatchvalueinr',
-          'rawcatchvalue',
-          'fishtotal',
-          'grosspurchasevalue',
-          'purchasevalue',
-          'grossvalue',
-          'purchaseamountinr',
-          'purchaseamount',
-          'netamountinr',
-          'netamount',
-          'billamountinr',
-          'billamount',
-          'totalamountinr',
-          'totalamount',
-          'amountinr',
-          'amount',
-          'valueinr',
-          'value'
-        ])
-      );
+      // Exclude landed/final/paid/damage/balance/expense/yield/rate columns from fuzzy matching
+      const fishPurchaseRow: Record<string, any> = {};
+      Object.entries(row).forEach(([k, v]) => {
+        const nk = normalizeKey(k);
+        if (
+          nk.includes('final') ||
+          nk.includes('totalpurchase') ||
+          nk.includes('landed') ||
+          nk.includes('including') ||
+          nk.includes('paid') ||
+          nk.includes('payment') ||
+          nk.includes('advance') ||
+          nk.includes('damage') ||
+          nk.includes('balance') ||
+          nk.includes('expense') ||
+          nk.includes('yield') ||
+          nk.includes('rate')
+        ) {
+          return;
+        }
+        fishPurchaseRow[k] = v;
+      });
+      const exactAmountOrValue = (() => {
+        const exactOnlyKeys = ['totalamountinr', 'totalamount', 'amountinr', 'amount', 'valueinr', 'value'];
+        for (const [k, v] of Object.entries(fishPurchaseRow)) {
+          const nk = normalizeKey(k);
+          if (exactOnlyKeys.includes(nk) && v !== undefined && v !== null && String(v).trim() !== '') {
+            return parseNumeric(v);
+          }
+        }
+        return 0;
+      })();
+      const explicitFishPurchase =
+        parseNumeric(
+          getFlexibleValue(fishPurchaseRow, [
+            'fishpurchasetotalinr',
+            'fishpurchasetotal',
+            'fishpurchasevalueinr',
+            'fishpurchasevalue',
+            'fishpurchaseinr',
+            'fishpurchase',
+            'totalfishpurchaseinr',
+            'totalfishpurchase',
+            'totalfishvalueinr',
+            'totalfishvalue',
+            'totalfishamountinr',
+            'totalfishamount',
+            'fishamountinr',
+            'fishamount',
+            'fishcostinr',
+            'fishcost',
+            'basepurchasevalueinr',
+            'basepurchasevalue',
+            'rawpurchasevalueinr',
+            'rawpurchasevalue',
+            'rawcatchvalueinr',
+            'rawcatchvalue',
+            'fishtotal',
+            'grosspurchasevalue',
+            'purchasevalue',
+            'grossvalue',
+            'purchaseamountinr',
+            'purchaseamount',
+            'netamountinr',
+            'netamount',
+            'billamountinr',
+            'billamount'
+          ])
+        ) || exactAmountOrValue;
 
       // Extract explicit Final Purchase Value / Total Landed Cost from Excel if present
       const explicitFinalPurchase = parseNumeric(
@@ -6265,19 +6292,17 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
         ])
       );
 
-      // Skip summary / total rows (e.g. Total, Grand Total)
+      // Skip summary / total / subtotal rows (e.g. Total, Sub Total, Grand Total, Ribbonfish Net Total)
       const firstColVal = String(row[Object.keys(row)[0]] || '').trim().toLowerCase();
       const suppStr = String(supplierVal || '').trim().toLowerCase();
       const specStr = String(speciesVal || '').trim().toLowerCase();
-      if (
-        firstColVal === 'total' ||
-        firstColVal === 'grand total' ||
-        firstColVal === 'summary' ||
-        suppStr === 'total' ||
-        suppStr === 'grand total' ||
-        specStr === 'total' ||
-        specStr === 'grand total'
-      ) {
+      const locStr = String(locationVal || '').trim().toLowerCase();
+      const isTotalLike = (s: string) =>
+        /^(grand\s*)?(sub[\s-]*)?total(\s*:)?$/i.test(s) ||
+        /^summary(\s*:)?$/i.test(s) ||
+        /\b(sub[\s-]*total|grand\s*total)\b/i.test(s) ||
+        s.endsWith(' total');
+      if (isTotalLike(firstColVal) || isTotalLike(suppStr) || isTotalLike(specStr) || isTotalLike(locStr)) {
         return;
       }
 
@@ -6627,17 +6652,29 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
       // Parse Dynamic Direct Landing & Procurement Expenses
       const expenseBreakdown: Record<string, number> = {};
 
-      // 1. Ice & Preservation Charges
-      const iceExp = parseNumeric(getFlexibleValue(row, [
-        'icecrushedflakeinr',
-        'icecrushedflake',
-        'iceexpenseinr',
-        'iceexpense',
-        'ice',
-        'icecost',
-        'crushedice',
-        'salting'
-      ]));
+      // 1. Ice & Preservation Charges (avoid matching 'ice' inside 'price' or 'invoice')
+      const exactIceVal = (() => {
+        for (const [k, v] of Object.entries(row)) {
+          const nk = normalizeKey(k);
+          if ((nk === 'ice' || nk === 'iceinr' || nk === 'icers') && v !== undefined && v !== null && String(v).trim() !== '') {
+            return parseNumeric(v);
+          }
+        }
+        return 0;
+      })();
+      const iceExp =
+        parseNumeric(
+          getFlexibleValue(row, [
+            'icecrushedflakeinr',
+            'icecrushedflake',
+            'iceexpenseinr',
+            'iceexpense',
+            'icecharges',
+            'icecost',
+            'crushedice',
+            'salting'
+          ])
+        ) || exactIceVal;
       const iceId = iceExp > 0 ? getExpenseTypeId(['ice', 'flake'], 'Ice & Crushed Flake', 'Preservation') : '';
       if (iceExp > 0 && iceId) expenseBreakdown[iceId] = iceExp;
 
@@ -6691,33 +6728,44 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
       if (lbrExp > 0 && lbrId) expenseBreakdown[lbrId] = lbrExp;
 
       // 5. Other Direct Landing Expenses (Other Expenses / Other Charges / Misc Expenses)
-      const othExp = parseNumeric(getFlexibleValue(row, [
-        'otherexpensesinr',
-        'otherexpenseinr',
-        'otherexpenses',
-        'otherexpense',
-        'otherexp',
-        'otherexpns',
-        'otherchargesinr',
-        'othercharges',
-        'othercostsinr',
-        'othercosts',
-        'otherlandingexpensesinr',
-        'otherlandingexpenses',
-        'otherlandingchargesinr',
-        'otherlandingcharges',
-        'otherdirectexpensesinr',
-        'otherdirectexpenses',
-        'miscexpensesinr',
-        'miscexpenses',
-        'miscexpenseinr',
-        'miscexpense',
-        'miscellaneousinr',
-        'miscellaneous',
-        'misccharges',
-        'miscellaneouscharges',
-        'other'
-      ]));
+      const exactOtherVal = (() => {
+        for (const [k, v] of Object.entries(row)) {
+          const nk = normalizeKey(k);
+          if ((nk === 'other' || nk === 'otherinr' || nk === 'otherr' || nk === 'misc') && v !== undefined && v !== null && String(v).trim() !== '') {
+            return parseNumeric(v);
+          }
+        }
+        return 0;
+      })();
+      const othExp =
+        parseNumeric(
+          getFlexibleValue(row, [
+            'otherexpensesinr',
+            'otherexpenseinr',
+            'otherexpenses',
+            'otherexpense',
+            'otherexp',
+            'otherexpns',
+            'otherchargesinr',
+            'othercharges',
+            'othercostsinr',
+            'othercosts',
+            'otherlandingexpensesinr',
+            'otherlandingexpenses',
+            'otherlandingchargesinr',
+            'otherlandingcharges',
+            'otherdirectexpensesinr',
+            'otherdirectexpenses',
+            'miscexpensesinr',
+            'miscexpenses',
+            'miscexpenseinr',
+            'miscexpense',
+            'miscellaneousinr',
+            'miscellaneous',
+            'misccharges',
+            'miscellaneouscharges'
+          ])
+        ) || exactOtherVal;
       const othId = othExp > 0 ? getExpenseTypeId(['otherexpenses', 'otherexpense', 'other', 'misc', 'miscellaneous'], 'Other Expenses', 'Landing') : '';
       if (othExp > 0 && othId) expenseBreakdown[othId] = othExp;
 
@@ -6823,11 +6871,22 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
       if (explicitTotalExpenses > 0 && sumIndividualExpenses < explicitTotalExpenses) {
         const remainingExp = Number((explicitTotalExpenses - sumIndividualExpenses).toFixed(2));
         expenseBreakdown[otherExpTypeId] = Number(((expenseBreakdown[otherExpTypeId] || 0) + remainingExp).toFixed(2));
-      } else if (explicitFinalPurchase > 0 && explicitFishPurchase > 0) {
-        const expectedExpenses = Math.max(0, Number((explicitFinalPurchase - explicitFishPurchase).toFixed(2)));
-        if (expectedExpenses > 0 && sumIndividualExpenses < expectedExpenses) {
-          const diff = Number((expectedExpenses - sumIndividualExpenses).toFixed(2));
-          expenseBreakdown[otherExpTypeId] = Number(((expenseBreakdown[otherExpTypeId] || 0) + diff).toFixed(2));
+      } else if (explicitFinalPurchase > 0) {
+        const baseQtyVal =
+          explicitFishPurchase > 0
+            ? explicitFishPurchase
+            : Number(
+                Math.max(
+                  0,
+                  (weightVal > 0 ? weightVal * rateVal : boxesCount * rateVal) - damageWeightKg * damageRatePerKg
+                ).toFixed(2)
+              );
+        if (baseQtyVal > 0) {
+          const expectedExpenses = Math.max(0, Number((explicitFinalPurchase - baseQtyVal).toFixed(2)));
+          if (expectedExpenses > 0 && sumIndividualExpenses < expectedExpenses) {
+            const diff = Number((expectedExpenses - sumIndividualExpenses).toFixed(2));
+            expenseBreakdown[otherExpTypeId] = Number(((expenseBreakdown[otherExpTypeId] || 0) + diff).toFixed(2));
+          }
         }
       }
 
