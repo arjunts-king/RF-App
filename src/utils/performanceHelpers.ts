@@ -423,19 +423,18 @@ export function exportExpenseAnalysisExcel(entries: PerformanceExpenseEntry[]): 
       courier: acc.courier + e.courier,
       freezing: acc.freezing + e.freezingCharge,
       ice: acc.ice + e.ice,
-      commission: acc.commission + (e.commissionExpense || 0),
       commissionBuyerAgent: acc.commissionBuyerAgent + (e.commissionBuyerAgent || 0),
       cnfChargesJeby: acc.cnfChargesJeby + (e.cnfChargesJeby || 0),
       other: acc.other + e.otherExpense,
       grandTotal: acc.grandTotal + e.grandTotal,
     }),
-    { carton: 0, kg: 0, eia: 0, cartonExp: 0, cover: 0, freight: 0, courier: 0, freezing: 0, ice: 0, commission: 0, commissionBuyerAgent: 0, cnfChargesJeby: 0, other: 0, grandTotal: 0 }
+    { carton: 0, kg: 0, eia: 0, cartonExp: 0, cover: 0, freight: 0, courier: 0, freezing: 0, ice: 0, commissionBuyerAgent: 0, cnfChargesJeby: 0, other: 0, grandTotal: 0 }
   );
 
   const aoa: (string | number)[][] = [
-    ['', '', '', '', totals.carton, totals.kg, totals.eia, totals.cartonExp, totals.cover, totals.freight, totals.courier, totals.freezing, totals.ice, totals.commission, totals.commissionBuyerAgent, totals.cnfChargesJeby, totals.other, totals.grandTotal],
+    ['', '', '', '', totals.carton, totals.kg, totals.eia, totals.cartonExp, totals.cover, totals.freight, totals.courier, totals.freezing, totals.ice, totals.commissionBuyerAgent, totals.cnfChargesJeby, totals.other, totals.grandTotal],
     ['Direct Expense Analysis'],
-    ['Inv No.', 'Item', 'Inv Date', 'Inv No.', 'Carton', 'Kg', 'EIA Expense', 'Carton ', 'Cover', 'Freight', 'Courier', 'Freezing Charge', 'Ice', 'Commission', 'Commission (Buyer Agent)', 'C&F Charges (Jeby)', 'Other Expense', 'Grand Total'],
+    ['Inv No.', 'Item', 'Inv Date', 'Inv No.', 'Carton', 'Kg', 'EIA Expense', 'Carton ', 'Cover', 'Freight', 'Courier', 'Freezing Charge', 'Ice', 'Commission (Buyer Agent)', 'C&F Charges (Jeby)', 'Other Expense', 'Grand Total'],
     ...entries.map((e) => [
       e.serialNo || '',
       e.speciesHeadName,
@@ -450,7 +449,6 @@ export function exportExpenseAnalysisExcel(entries: PerformanceExpenseEntry[]): 
       e.courier,
       e.freezingCharge,
       e.ice,
-      e.commissionExpense || 0,
       e.commissionBuyerAgent || 0,
       e.cnfChargesJeby || 0,
       e.otherExpense,

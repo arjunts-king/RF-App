@@ -140,7 +140,6 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
         'Courier',
         'Freezing Charge',
         'Ice',
-        'Commission',
         'Commission (Buyer Agent)',
         'C&F Charges (Jeby)',
         'Other Expense',
@@ -163,7 +162,6 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
           e.courier,
           e.freezingCharge,
           e.ice,
-          e.commissionExpense || 0,
           e.commissionBuyerAgent || 0,
           e.cnfChargesJeby || 0,
           e.otherExpense,
@@ -307,7 +305,6 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
                 courier +
                 freezingCharge +
                 ice +
-                commissionExpense +
                 commissionBuyerAgent +
                 cnfChargesJeby +
                 otherExpense
@@ -565,7 +562,6 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
                     <th className="p-2.5 text-right">Courier</th>
                     <th className="p-2.5 text-right">Freezing</th>
                     <th className="p-2.5 text-right">Ice</th>
-                    <th className="p-2.5 text-right">Commission</th>
                     <th className="p-2.5 text-right">Comm (Buyer Agent)</th>
                     <th className="p-2.5 text-right">C&amp;F (Jeby)</th>
                     <th className="p-2.5 text-right">Other</th>
@@ -594,7 +590,6 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
                       <td className="p-2.5 text-right">{r.courier}</td>
                       <td className="p-2.5 text-right">{r.freezingCharge}</td>
                       <td className="p-2.5 text-right">{r.ice}</td>
-                      <td className="p-2.5 text-right">{r.commissionExpense}</td>
                       <td className="p-2.5 text-right">{r.commissionBuyerAgent}</td>
                       <td className="p-2.5 text-right">{r.cnfChargesJeby}</td>
                       <td className="p-2.5 text-right">{r.otherExpense}</td>

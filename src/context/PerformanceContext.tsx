@@ -62,7 +62,6 @@ export function computeExpenseGrandTotal(e: Partial<PerformanceExpenseEntry>): n
       (Number(e.courier) || 0) +
       (Number(e.freezingCharge) || 0) +
       (Number(e.ice) || 0) +
-      (Number(e.commissionExpense) || 0) +
       (Number(e.commissionBuyerAgent) || 0) +
       (Number(e.cnfChargesJeby) || 0) +
       (Number(e.otherExpense) || 0)

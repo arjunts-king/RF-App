@@ -35,7 +35,6 @@ const EXPENSE_FIELDS: { key: keyof PerformanceExpenseEntry; label: string }[] = 
   { key: 'courier', label: 'Courier' },
   { key: 'freezingCharge', label: 'Freezing Charge' },
   { key: 'ice', label: 'Ice' },
-  { key: 'commissionExpense', label: 'Commission' },
   { key: 'commissionBuyerAgent', label: 'Commission (Buyer Agent)' },
   { key: 'cnfChargesJeby', label: 'C&F Charges (Jeby)' },
   { key: 'otherExpense', label: 'Other Expense' },
@@ -69,7 +68,6 @@ export const ExpenseAnalysisView: React.FC = () => {
     courierTotal: 0,
     freezingCharge: 0,
     ice: 0,
-    commissionExpense: 0,
     commissionBuyerAgent: 0,
     cnfChargesJeby: 0,
     otherExpense: 0,
@@ -114,7 +112,6 @@ export const ExpenseAnalysisView: React.FC = () => {
           courier: acc.courier + (Number(merged.courier) || 0),
           freezingCharge: acc.freezingCharge + (Number(merged.freezingCharge) || 0),
           ice: acc.ice + (Number(merged.ice) || 0),
-          commissionExpense: acc.commissionExpense + (Number(merged.commissionExpense) || 0),
           commissionBuyerAgent: acc.commissionBuyerAgent + (Number(merged.commissionBuyerAgent) || 0),
           cnfChargesJeby: acc.cnfChargesJeby + (Number(merged.cnfChargesJeby) || 0),
           otherExpense: acc.otherExpense + (Number(merged.otherExpense) || 0),
@@ -131,7 +128,6 @@ export const ExpenseAnalysisView: React.FC = () => {
         courier: 0,
         freezingCharge: 0,
         ice: 0,
-        commissionExpense: 0,
         commissionBuyerAgent: 0,
         cnfChargesJeby: 0,
         otherExpense: 0,
@@ -177,7 +173,6 @@ export const ExpenseAnalysisView: React.FC = () => {
       courier: Number(patch.courier ?? entry.courier) || 0,
       freezingCharge: Number(patch.freezingCharge ?? entry.freezingCharge) || 0,
       ice: Number(patch.ice ?? entry.ice) || 0,
-      commissionExpense: Number(patch.commissionExpense ?? entry.commissionExpense) || 0,
       commissionBuyerAgent: Number(patch.commissionBuyerAgent ?? entry.commissionBuyerAgent) || 0,
       cnfChargesJeby: Number(patch.cnfChargesJeby ?? entry.cnfChargesJeby) || 0,
       otherExpense: Number(patch.otherExpense ?? entry.otherExpense) || 0,
@@ -200,7 +195,6 @@ export const ExpenseAnalysisView: React.FC = () => {
       courierTotal: rows.reduce((s, r) => s + r.courier, 0),
       freezingCharge: rows.reduce((s, r) => s + r.freezingCharge, 0),
       ice: rows.reduce((s, r) => s + r.ice, 0),
-      commissionExpense: rows.reduce((s, r) => s + (r.commissionExpense || 0), 0),
       commissionBuyerAgent: rows.reduce((s, r) => s + (r.commissionBuyerAgent || 0), 0),
       cnfChargesJeby: rows.reduce((s, r) => s + (r.cnfChargesJeby || 0), 0),
       otherExpense: rows.reduce((s, r) => s + r.otherExpense, 0),
@@ -233,9 +227,8 @@ export const ExpenseAnalysisView: React.FC = () => {
           (!itemHint || e.speciesHeadName.toLowerCase().includes(itemHint))
       );
       if (match && !isDateInLockedPeriod(match.invoiceDate, periodLocks)) {
-        const nums = cols.slice(2, 13).map((v) => parseFloat(v.replace(/[₹,\s]/g, '')) || 0);
-        const hasExtendedCols = cols.length >= 13;
-        const hasCommission = cols.length >= 11;
+        const nums = cols.slice(2, 12).map((v) => parseFloat(v.replace(/[₹,\s]/g, '')) || 0);
+        const hasExtendedCols = cols.length >= 12;
         upsertExpenseEntry(
           {
             ...match,
@@ -246,10 +239,9 @@ export const ExpenseAnalysisView: React.FC = () => {
             courier: nums[4] || 0,
             freezingCharge: nums[5] || 0,
             ice: nums[6] || 0,
-            commissionExpense: hasCommission ? (nums[7] || 0) : 0,
-            commissionBuyerAgent: hasExtendedCols ? (nums[8] || 0) : (match.commissionBuyerAgent || 0),
-            cnfChargesJeby: hasExtendedCols ? (nums[9] || 0) : (match.cnfChargesJeby || 0),
-            otherExpense: hasExtendedCols ? (nums[10] || 0) : hasCommission ? (nums[8] || 0) : (nums[7] || 0),
+            commissionBuyerAgent: hasExtendedCols ? (nums[7] || 0) : (match.commissionBuyerAgent || 0),
+            cnfChargesJeby: hasExtendedCols ? (nums[8] || 0) : (match.cnfChargesJeby || 0),
+            otherExpense: hasExtendedCols ? (nums[9] || 0) : (nums[7] || 0),
           },
           currentUser,
           'Bulk paste import'
@@ -283,20 +275,20 @@ export const ExpenseAnalysisView: React.FC = () => {
   const handleExportPdf = () => {
     const headers = [
       'Inv No.', 'Item', 'Inv Date', 'Inv No.', 'Carton', 'Kg',
-      'EIA Expense', 'Carton ', 'Cover', 'Freight', 'Courier', 'Freezing Charge', 'Ice', 'Commission', 'Commission (Buyer Agent)', 'C&F Charges (Jeby)', 'Other Expense', 'Grand Total',
+      'EIA Expense', 'Carton ', 'Cover', 'Freight', 'Courier', 'Freezing Charge', 'Ice', 'Commission (Buyer Agent)', 'C&F Charges (Jeby)', 'Other Expense', 'Grand Total',
     ];
     const totalsRow = [
       '', 'TOTALS', '', '', totals.carton, totals.kg.toFixed(2),
       totals.eiaExpense.toFixed(2), totals.cartonExpense.toFixed(2), totals.cover.toFixed(2),
       totals.freight.toFixed(2), totals.courier.toFixed(2), totals.freezingCharge.toFixed(2),
-      totals.ice.toFixed(2), totals.commissionExpense.toFixed(2), totals.commissionBuyerAgent.toFixed(2), totals.cnfChargesJeby.toFixed(2), totals.otherExpense.toFixed(2), totals.grandTotal.toFixed(2),
+      totals.ice.toFixed(2), totals.commissionBuyerAgent.toFixed(2), totals.cnfChargesJeby.toFixed(2), totals.otherExpense.toFixed(2), totals.grandTotal.toFixed(2),
     ];
     const rows = filteredEntries.map((e) => [
       e.serialNo || '', e.speciesHeadName, formatDDMMYYYY(e.invoiceDate), e.invoiceNo,
       e.lineCartonsCount, e.lineWeightKg.toFixed(2),
       e.eiaExpense.toFixed(2), e.cartonExpense.toFixed(2), e.cover.toFixed(2),
       e.freight.toFixed(2), e.courier.toFixed(2), e.freezingCharge.toFixed(2),
-      e.ice.toFixed(2), (e.commissionExpense || 0).toFixed(2), (e.commissionBuyerAgent || 0).toFixed(2), (e.cnfChargesJeby || 0).toFixed(2), e.otherExpense.toFixed(2), e.grandTotal.toFixed(2),
+      e.ice.toFixed(2), (e.commissionBuyerAgent || 0).toFixed(2), (e.cnfChargesJeby || 0).toFixed(2), e.otherExpense.toFixed(2), e.grandTotal.toFixed(2),
     ]);
     printPdfReport('Direct Expense Analysis', headers, rows, totalsRow);
   };
@@ -344,7 +336,6 @@ export const ExpenseAnalysisView: React.FC = () => {
                 <td className="px-2.5 py-2.5 text-right">{formatINR(totals.courier)}</td>
                 <td className="px-2.5 py-2.5 text-right">{formatINR(totals.freezingCharge)}</td>
                 <td className="px-2.5 py-2.5 text-right">{formatINR(totals.ice)}</td>
-                <td className="px-2.5 py-2.5 text-right">{formatINR(totals.commissionExpense)}</td>
                 <td className="px-2.5 py-2.5 text-right">{formatINR(totals.commissionBuyerAgent)}</td>
                 <td className="px-2.5 py-2.5 text-right">{formatINR(totals.cnfChargesJeby)}</td>
                 <td className="px-2.5 py-2.5 text-right">{formatINR(totals.otherExpense)}</td>
@@ -357,7 +348,7 @@ export const ExpenseAnalysisView: React.FC = () => {
                 <th colSpan={6} className="px-3 py-1.5 bg-rose-50/90 text-left border-r border-rose-200">
                   Shipment
                 </th>
-                <th colSpan={11} className="px-3 py-1.5 bg-emerald-50/90 text-center border-r border-emerald-200">
+                <th colSpan={10} className="px-3 py-1.5 bg-emerald-50/90 text-center border-r border-emerald-200">
                   Direct Expenses
                 </th>
                 <th colSpan={2} className="px-3 py-1.5 bg-gray-100 text-right">
@@ -388,7 +379,6 @@ export const ExpenseAnalysisView: React.FC = () => {
                 <th className="px-2 py-2.5 text-right whitespace-nowrap">Courier</th>
                 <th className="px-2 py-2.5 text-right whitespace-nowrap">Freezing Charge</th>
                 <th className="px-2 py-2.5 text-right whitespace-nowrap">Ice</th>
-                <th className="px-2 py-2.5 text-right whitespace-nowrap">Commission</th>
                 <th className="px-2 py-2.5 text-right whitespace-nowrap">Commission (Buyer Agent)</th>
                 <th className="px-2 py-2.5 text-right whitespace-nowrap">C&amp;F Charges (Jeby)</th>
                 <th className="px-2 py-2.5 text-right whitespace-nowrap border-r border-gray-200">Other Expense</th>
@@ -399,7 +389,7 @@ export const ExpenseAnalysisView: React.FC = () => {
             <tbody className="divide-y divide-gray-100 bg-white">
               {paginatedEntries.length === 0 ? (
                 <tr>
-                  <td colSpan={19} className="px-4 py-10 text-center text-ink-500">
+                  <td colSpan={18} className="px-4 py-10 text-center text-ink-500">
                     No invoice rows match the active filters.
                   </td>
                 </tr>
@@ -586,7 +576,6 @@ export const ExpenseAnalysisView: React.FC = () => {
                   { key: 'courierTotal', label: 'Total Courier (Shared ₹)' },
                   { key: 'freezingCharge', label: 'Freezing Charge (₹)' },
                   { key: 'ice', label: 'Ice (₹)' },
-                  { key: 'commissionExpense', label: 'Commission (₹)' },
                   { key: 'commissionBuyerAgent', label: 'Commission (Buyer Agent) (₹)' },
                   { key: 'cnfChargesJeby', label: 'C&F Charges (Jeby) (₹)' },
                   { key: 'otherExpense', label: 'Other Expense (₹)' },
@@ -643,7 +632,7 @@ export const ExpenseAnalysisView: React.FC = () => {
               Paste tab-separated or comma-separated rows from Excel in this column order:
               <br />
               <code className="bg-gray-100 px-1.5 py-0.5 rounded text-[11px]">
-                Inv No., Item, EIA Expense, Carton, Cover, Freight, Courier, Freezing Charge, Ice, Commission, Commission (Buyer Agent), C&amp;F Charges (Jeby), Other Expense
+                Inv No., Item, EIA Expense, Carton, Cover, Freight, Courier, Freezing Charge, Ice, Commission (Buyer Agent), C&amp;F Charges (Jeby), Other Expense
               </code>
             </p>
             <textarea
