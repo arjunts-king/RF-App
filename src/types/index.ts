@@ -879,6 +879,8 @@ export interface PerformanceExpenseEntry {
   freezingCharge: number;
   ice: number;
   commissionExpense?: number;
+  commissionBuyerAgent?: number;
+  cnfChargesJeby?: number;
   otherExpense: number;
   grandTotal: number;
   expensesComplete: boolean;

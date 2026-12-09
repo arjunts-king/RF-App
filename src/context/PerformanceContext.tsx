@@ -63,6 +63,8 @@ export function computeExpenseGrandTotal(e: Partial<PerformanceExpenseEntry>): n
       (Number(e.freezingCharge) || 0) +
       (Number(e.ice) || 0) +
       (Number(e.commissionExpense) || 0) +
+      (Number(e.commissionBuyerAgent) || 0) +
+      (Number(e.cnfChargesJeby) || 0) +
       (Number(e.otherExpense) || 0)
     ).toFixed(2)
   );
@@ -104,6 +106,8 @@ interface PerformanceContextValue {
       freezingCharge?: number;
       ice?: number;
       commissionExpense?: number;
+      commissionBuyerAgent?: number;
+      cnfChargesJeby?: number;
       otherExpense?: number;
     },
     splitBasis: 'weight' | 'value',
@@ -304,6 +308,8 @@ export const PerformanceProvider: React.FC<{ children: React.ReactNode; financia
         freezingCharge?: number;
         ice?: number;
         commissionExpense?: number;
+        commissionBuyerAgent?: number;
+        cnfChargesJeby?: number;
         otherExpense?: number;
       },
       splitBasis: 'weight' | 'value',
@@ -343,6 +349,8 @@ export const PerformanceProvider: React.FC<{ children: React.ReactNode; financia
             freezingCharge: expenses.freezingCharge !== undefined ? Number((expenses.freezingCharge * ratio).toFixed(2)) : row.freezingCharge,
             ice: expenses.ice !== undefined ? Number((expenses.ice * ratio).toFixed(2)) : row.ice,
             commissionExpense: expenses.commissionExpense !== undefined ? Number((expenses.commissionExpense * ratio).toFixed(2)) : (row.commissionExpense || 0),
+            commissionBuyerAgent: expenses.commissionBuyerAgent !== undefined ? Number((expenses.commissionBuyerAgent * ratio).toFixed(2)) : (row.commissionBuyerAgent || 0),
+            cnfChargesJeby: expenses.cnfChargesJeby !== undefined ? Number((expenses.cnfChargesJeby * ratio).toFixed(2)) : (row.cnfChargesJeby || 0),
             otherExpense: expenses.otherExpense !== undefined ? Number((expenses.otherExpense * ratio).toFixed(2)) : row.otherExpense,
             updatedAt: now,
           };
@@ -415,6 +423,8 @@ export const PerformanceProvider: React.FC<{ children: React.ReactNode; financia
             freezingCharge: (cur.freezingCharge || 0) + (e.freezingCharge || 0),
             ice: (cur.ice || 0) + (e.ice || 0),
             commissionExpense: (cur.commissionExpense || 0) + (e.commissionExpense || 0),
+            commissionBuyerAgent: (cur.commissionBuyerAgent || 0) + (e.commissionBuyerAgent || 0),
+            cnfChargesJeby: (cur.cnfChargesJeby || 0) + (e.cnfChargesJeby || 0),
             otherExpense: (cur.otherExpense || 0) + (e.otherExpense || 0),
           });
         }
@@ -588,6 +598,8 @@ export const PerformanceProvider: React.FC<{ children: React.ReactNode; financia
           freezingCharge: existingExp?.freezingCharge ?? 0,
           ice: existingExp?.ice ?? 0,
           commissionExpense: existingExp?.commissionExpense ?? 0,
+          commissionBuyerAgent: existingExp?.commissionBuyerAgent ?? 0,
+          cnfChargesJeby: existingExp?.cnfChargesJeby ?? 0,
           otherExpense: existingExp?.otherExpense ?? 0,
           grandTotal: existingExp ? computeExpenseGrandTotal(existingExp) : 0,
           expensesComplete: existingExp ? computeExpenseGrandTotal(existingExp) > 0 : false,

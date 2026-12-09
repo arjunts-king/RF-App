@@ -364,7 +364,8 @@ export const SpeciesLedgerView: React.FC = () => {
             courier: Number((e.courier * r).toFixed(2)),
             freezingCharge: Number((e.freezingCharge * r).toFixed(2)),
             ice: Number((e.ice * r).toFixed(2)),
-            commissionExpense: Number(((e.commissionExpense || 0) * r).toFixed(2)),
+            commissionBuyerAgent: Number(((e.commissionBuyerAgent || 0) * r).toFixed(2)),
+            cnfChargesJeby: Number(((e.cnfChargesJeby || 0) * r).toFixed(2)),
             otherExpense: Number((e.otherExpense * r).toFixed(2)),
             grandTotal: Number((e.grandTotal * r).toFixed(2)),
           };
@@ -382,7 +383,8 @@ export const SpeciesLedgerView: React.FC = () => {
             courier: Number((e.courier * r).toFixed(2)),
             freezingCharge: Number((e.freezingCharge * r).toFixed(2)),
             ice: Number((e.ice * r).toFixed(2)),
-            commissionExpense: Number(((e.commissionExpense || 0) * r).toFixed(2)),
+            commissionBuyerAgent: Number(((e.commissionBuyerAgent || 0) * r).toFixed(2)),
+            cnfChargesJeby: Number(((e.cnfChargesJeby || 0) * r).toFixed(2)),
             otherExpense: Number((e.otherExpense * r).toFixed(2)),
             grandTotal: Number((e.grandTotal * r).toFixed(2)),
           };
@@ -412,7 +414,8 @@ export const SpeciesLedgerView: React.FC = () => {
     const courier = scopedExpenses.reduce((s, e) => s + e.courier, 0);
     const freezing = scopedExpenses.reduce((s, e) => s + e.freezingCharge, 0);
     const iceInv = scopedExpenses.reduce((s, e) => s + e.ice, 0);
-    const commissionInv = scopedExpenses.reduce((s, e) => s + (e.commissionExpense || 0), 0);
+    const commissionBuyerAgentInv = scopedExpenses.reduce((s, e) => s + (e.commissionBuyerAgent || 0), 0);
+    const cnfChargesJebyInv = scopedExpenses.reduce((s, e) => s + (e.cnfChargesJeby || 0), 0);
     const otherInv = scopedExpenses.reduce((s, e) => s + e.otherExpense, 0);
 
     const totalPurchaseSideExp =
@@ -420,7 +423,8 @@ export const SpeciesLedgerView: React.FC = () => {
       purchaseExpenseBuckets.transportation +
       purchaseExpenseBuckets.commission +
       purchaseExpenseBuckets.other;
-    const totalInvoiceExp = eia + carton + cover + freight + courier + freezing + iceInv + commissionInv + otherInv;
+    const totalInvoiceExp =
+      eia + carton + cover + freight + courier + freezing + iceInv + commissionBuyerAgentInv + cnfChargesJebyInv + otherInv;
 
     const profitLoss =
       salesTotal +
@@ -453,7 +457,8 @@ export const SpeciesLedgerView: React.FC = () => {
       { id: 'courier', particulars: 'Courier', amount: courier, isDeduction: true, drillType: 'invoice_exp', expenseField: 'courier' },
       { id: 'freezing', particulars: 'Freezing Charge', amount: freezing, isDeduction: true, drillType: 'invoice_exp', expenseField: 'freezingCharge' },
       { id: 'ice', particulars: 'Ice', amount: iceInv, isDeduction: true, drillType: 'invoice_exp', expenseField: 'ice' },
-      { id: 'commission_inv', particulars: 'Commission (Direct Exp)', amount: commissionInv, isDeduction: true, drillType: 'invoice_exp', expenseField: 'commissionExpense' },
+      { id: 'commission_buyer_agent', particulars: 'Commission (Buyer Agent)', amount: commissionBuyerAgentInv, isDeduction: true, drillType: 'invoice_exp', expenseField: 'commissionBuyerAgent' },
+      { id: 'cnf_charges_jeby', particulars: 'C&F Charges (Jeby)', amount: cnfChargesJebyInv, isDeduction: true, drillType: 'invoice_exp', expenseField: 'cnfChargesJeby' },
       { id: 'other', particulars: 'Other Expense', amount: otherInv, isDeduction: true, drillType: 'invoice_exp', expenseField: 'otherExpense' },
       { id: 'profit', particulars: 'Profit/(Loss)', amount: profitLoss, isTotal: true },
     ];
