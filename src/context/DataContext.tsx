@@ -1070,6 +1070,21 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
           }
         }
 
+        // Reconcile net totalRealizedINR when settlementExpenses are present
+        if (clean.settlementExpenses && clean.settlementExpenses.length > 0 && (clean.totalRealizedCurrency || 0) > 0) {
+          const settleExpTotal = Number(
+            clean.settlementExpenses.reduce((s, item) => s + (Number(item.total) || 0), 0).toFixed(2)
+          );
+          const grossInr =
+            clean.realizations && clean.realizations.length > 0
+              ? Number(clean.realizations.reduce((s, r) => s + (Number(r.amountINR) || 0), 0).toFixed(2))
+              : Number(((clean.advanceReceivedINR || 0) + (clean.balancePaymentINR || 0)).toFixed(2));
+          if (grossInr > 0) {
+            clean.totalRealizedINR = Math.max(0, Number((grossInr - settleExpTotal).toFixed(2)));
+            clean.averageRealizedExchangeRate = Number((clean.totalRealizedINR / clean.totalRealizedCurrency).toFixed(7));
+          }
+        }
+
         // Global reconciliation: Shortfall of ANY settled invoice must NOT be shown as outstanding or unrealized.
         // If only advance realization (or none) has occurred, keep the remaining balance strictly as Unrealized Balance.
         const hasSettledBalance =

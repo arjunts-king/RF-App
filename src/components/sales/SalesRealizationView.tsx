@@ -1094,6 +1094,9 @@ export const SalesRealizationView: React.FC<{ onNavigate?: (tab: string) => void
                   const balRate = hasAnyRealization && hasExplicitBalRate ? (inv.balanceExchangeRate || bankRate) : 0;
                   const advINR = inv.advanceReceivedINR || (advUSD > 0 ? Number((advUSD * advRate).toFixed(2)) : 0);
                   const balINR = inv.balancePaymentINR || (balUSD > 0 ? Number((balUSD * balRate).toFixed(2)) : 0);
+                  const settlementExpINR = Number(
+                    (inv.settlementExpenses || []).reduce((s, item) => s + (Number(item.total) || 0), 0).toFixed(2)
+                  );
 
                   const advPct = inv.totalAmountCurrency > 0 ? ((advUSD / inv.totalAmountCurrency) * 100).toFixed(0) : '0';
                   const outstandingAfterAdv = computeOutstandingFromAdvance(inv.totalAmountCurrency, advUSD, balRate);
@@ -1389,6 +1392,16 @@ export const SalesRealizationView: React.FC<{ onNavigate?: (tab: string) => void
                               : 'Not realized'
                           }
                         />
+                        {inv.totalRealizedINR > 0 && (
+                          <div className="mt-1 text-[10px] font-bold text-emerald-800 tabular-nums">
+                            Net: {formatINR(inv.totalRealizedINR)}
+                            {settlementExpINR > 0 && (
+                              <span className="block text-[9px] font-semibold text-rose-700">
+                                (-{formatINR(settlementExpINR)} exp)
+                              </span>
+                            )}
+                          </div>
+                        )}
                         {rowShortfallTotal > 0 ? (
                           <div className="mt-1">
                             <button
