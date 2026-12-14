@@ -472,10 +472,14 @@ export const PerformanceProvider: React.FC<{ children: React.ReactNode; financia
           Boolean(invoice.totalRealizedCurrency && invoice.totalRealizedCurrency > 0);
         const exchangeRate = invoice.exchangeRate || 0;
 
-        const realizations: any[] = (invoice as any).realizations || [];
-        const totalRealizedINRFromSettlement = realizations.reduce(
-          (sum, r) => sum + (Number(r.amountINR) || 0),
+        const settlementExpensesTotalINR = ((invoice as any).settlementExpenses || []).reduce(
+          (sum: number, item: any) => sum + (Number(item?.total) || 0),
           0
+        );
+        const realizations: any[] = (invoice as any).realizations || [];
+        const totalRealizedINRFromSettlement = Math.max(
+          0,
+          realizations.reduce((sum, r) => sum + (Number(r.amountINR) || 0), 0) - settlementExpensesTotalINR
         );
 
         let salesAmountINR = 0;

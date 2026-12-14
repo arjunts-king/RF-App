@@ -4310,7 +4310,12 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
     const balanceRealizationCurrency = isSettled
       ? 0
       : Math.max(0, Number((totalAmountCurrency - totalRealizedCurrency).toFixed(2)));
-    const totalRealizedINR = Number(realizations.reduce((s, r) => s + r.amountINR, 0).toFixed(2));
+    const settlementExpTotal = Number(
+      (existing.settlementExpenses || []).reduce((s, r) => s + (Number(r.total) || 0), 0).toFixed(2)
+    );
+    const totalRealizedINR = Number(
+      Math.max(0, realizations.reduce((s, r) => s + r.amountINR, 0) - settlementExpTotal).toFixed(2)
+    );
     const averageRealizedExchangeRate =
       totalRealizedCurrency > 0 ? Number((totalRealizedINR / totalRealizedCurrency).toFixed(7)) : exchangeRate;
 
@@ -4402,7 +4407,12 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
     const balanceRealizationCurrency = isSettled
       ? 0
       : Math.max(0, Number((invoice.totalAmountCurrency - totalRealizedCurrency).toFixed(2)));
-    const totalRealizedINR = Number(updatedRealizations.reduce((s, r) => s + r.amountINR, 0).toFixed(2));
+    const settlementExpTotal = Number(
+      (invoice.settlementExpenses || []).reduce((s, r) => s + (Number(r.total) || 0), 0).toFixed(2)
+    );
+    const totalRealizedINR = Number(
+      Math.max(0, updatedRealizations.reduce((s, r) => s + r.amountINR, 0) - settlementExpTotal).toFixed(2)
+    );
     const averageRealizedExchangeRate =
       totalRealizedCurrency > 0 ? Number((totalRealizedINR / totalRealizedCurrency).toFixed(7)) : invoice.exchangeRate;
 
@@ -4593,8 +4603,32 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
       ? Number((balanceINR / balanceUSD).toFixed(7))
       : balanceRate;
 
+    const normalizedSettlementExpenses: SettlementExpenseItem[] | undefined = (() => {
+      if (!settlementData.settlementExpenses || settlementData.settlementExpenses.length === 0) return undefined;
+      const cleaned = settlementData.settlementExpenses
+        .map((item, idx) => {
+          const expense = String(item.expense || '').trim();
+          const charges = Number(item.charges) || 0;
+          const gst = Number(item.gst) || 0;
+          const rawTotal = Number(item.total) || 0;
+          const total = charges > 0 || gst > 0 ? Number((charges + gst).toFixed(2)) : Number(rawTotal.toFixed(2));
+          return {
+            id: item.id || `settle-exp-${Date.now()}-${idx}`,
+            expense,
+            charges: Number(charges.toFixed(2)),
+            gst: Number(gst.toFixed(2)),
+            total
+          };
+        })
+        .filter((item) => item.expense !== '' || item.charges > 0 || item.gst > 0 || item.total > 0);
+      return cleaned.length > 0 ? cleaned : undefined;
+    })();
+    const totalSettlementExpensesINR = Number(
+      (normalizedSettlementExpenses || []).reduce((s, r) => s + (Number(r.total) || 0), 0).toFixed(2)
+    );
+
     const totalRealizedCurrency = reconciliation.totalRealizedCurrency;
-    const totalRealizedINR = Number((advanceINR + balanceINR).toFixed(2));
+    const totalRealizedINR = Number(Math.max(0, advanceINR + balanceINR - totalSettlementExpensesINR).toFixed(2));
     const balanceRealizationCurrency = reconciliation.unrealizedBalanceCurrency;
     const realizationStatus: RealizationStatus = reconciliation.realizationStatus;
 
@@ -4674,27 +4708,6 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
     const averageRealizedExchangeRate = totalRealizedCurrency > 0
       ? Number((totalRealizedINR / totalRealizedCurrency).toFixed(7))
       : bankRate;
-
-    const normalizedSettlementExpenses: SettlementExpenseItem[] | undefined = (() => {
-      if (!settlementData.settlementExpenses || settlementData.settlementExpenses.length === 0) return undefined;
-      const cleaned = settlementData.settlementExpenses
-        .map((item, idx) => {
-          const expense = String(item.expense || '').trim();
-          const charges = Number(item.charges) || 0;
-          const gst = Number(item.gst) || 0;
-          const rawTotal = Number(item.total) || 0;
-          const total = charges > 0 || gst > 0 ? Number((charges + gst).toFixed(2)) : Number(rawTotal.toFixed(2));
-          return {
-            id: item.id || `settle-exp-${Date.now()}-${idx}`,
-            expense,
-            charges: Number(charges.toFixed(2)),
-            gst: Number(gst.toFixed(2)),
-            total
-          };
-        })
-        .filter((item) => item.expense !== '' || item.charges > 0 || item.gst > 0 || item.total > 0);
-      return cleaned.length > 0 ? cleaned : undefined;
-    })();
 
     const updatedInvoice: SalesInvoice = {
       ...invoice,
@@ -4800,7 +4813,12 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
     const balanceRealizationCurrency = isSettled
       ? 0
       : Math.max(0, Number((invoice.totalAmountCurrency - totalRealizedCurrency).toFixed(2)));
-    const totalRealizedINR = Number(updatedRealizations.reduce((s, r) => s + r.amountINR, 0).toFixed(2));
+    const settlementExpTotal = Number(
+      (invoice.settlementExpenses || []).reduce((s, r) => s + (Number(r.total) || 0), 0).toFixed(2)
+    );
+    const totalRealizedINR = Number(
+      Math.max(0, updatedRealizations.reduce((s, r) => s + r.amountINR, 0) - settlementExpTotal).toFixed(2)
+    );
     const averageRealizedExchangeRate =
       totalRealizedCurrency > 0 ? Number((totalRealizedINR / totalRealizedCurrency).toFixed(7)) : invoice.exchangeRate;
 
@@ -4900,6 +4918,7 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
         balancePart2Date: undefined,
         balancePart2BankRef: undefined,
         totalShortfallUSD: undefined,
+        settlementExpenses: undefined,
         realizations: [],
         totalRealizedCurrency: 0,
         balanceRealizationCurrency: inv.totalAmountCurrency,

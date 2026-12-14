@@ -219,12 +219,22 @@ export const RealizationModal: React.FC<RealizationModalProps> = ({ isOpen, onCl
     effectiveBalRate
   );
 
-  const totalSettledINR = currentAdvINR + currentBalINR;
+  const settlementExpenseTotals = settlementExpenses.reduce(
+    (acc, row) => ({
+      charges: acc.charges + (parseFloat(row.charges) || 0),
+      gst: acc.gst + (parseFloat(row.gst) || 0),
+      total: acc.total + (parseFloat(row.total) || 0)
+    }),
+    { charges: 0, gst: 0, total: 0 }
+  );
+
+  const grossSettledINR = currentAdvINR + currentBalINR;
+  const totalSettledINR = Math.max(0, Number((grossSettledINR - settlementExpenseTotals.total).toFixed(2)));
   const remainingINR = remainingUSD * effectiveBalRate;
 
   const weightedAverageRate =
     totalSettledUSD > 0
-      ? totalSettledINR / totalSettledUSD
+      ? grossSettledINR / totalSettledUSD
       : hasAdvForwardRate
       ? (currentAdvRate + currentBalRate) / 2
       : currentBalRate;
@@ -291,15 +301,6 @@ export const RealizationModal: React.FC<RealizationModalProps> = ({ isOpen, onCl
       })
     );
   };
-
-  const settlementExpenseTotals = settlementExpenses.reduce(
-    (acc, row) => ({
-      charges: acc.charges + (parseFloat(row.charges) || 0),
-      gst: acc.gst + (parseFloat(row.gst) || 0),
-      total: acc.total + (parseFloat(row.total) || 0)
-    }),
-    { charges: 0, gst: 0, total: 0 }
-  );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
