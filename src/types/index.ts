@@ -436,6 +436,14 @@ export interface RealizationRecord {
 
 export type RealizationStatus = 'Not Realized' | 'Partially Realized' | 'Fully Realized';
 
+export interface SettlementExpenseItem {
+  id: string;
+  expense: string;
+  charges: number;
+  gst: number;
+  total: number;
+}
+
 export interface SalesInvoice {
   id: string;
   invoiceNo: string; // Commercial Invoice No (e.g. "EXP-2026-001")
@@ -547,6 +555,7 @@ export interface SalesInvoice {
   balancePart2BankRef?: string;
   totalShortfallUSD?: number; // Total shortfall in realization in USD (advanceShortfallUSD + balanceShortfallUSD)
   bankPreDeterminedExchangeRate?: number; // Primary/legacy exchange rate of that invoice (pre determined with bank)
+  settlementExpenses?: SettlementExpenseItem[]; // Optional settlement expenses (charges, GST, total)
 
   // Soft-delete / Void
   isVoided: boolean;

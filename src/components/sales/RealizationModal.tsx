@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useData } from '../../context/DataContext';
 import { useAuth } from '../../context/AuthContext';
 import { Modal } from '../common/Modal';
-import { SalesInvoice } from '../../types';
+import { SalesInvoice, SettlementExpenseItem } from '../../types';
 import { formatINR, formatForwardRate } from '../../utils/calculations';
 import { computeOutstandingFromAdvance, computeSettlementReconciliation } from '../../utils/collectionAnalysis';
 import { exportRealizationToWord } from '../../utils/exportRealizationStatement';
@@ -18,8 +18,25 @@ import {
   Save,
   Trash2,
   FileDown,
-  Printer
+  Printer,
+  Plus
 } from 'lucide-react';
+
+interface SettlementExpenseDraftRow {
+  id: string;
+  expense: string;
+  charges: string;
+  gst: string;
+  total: string;
+}
+
+const createEmptyExpenseRow = (): SettlementExpenseDraftRow => ({
+  id: `settle-exp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+  expense: '',
+  charges: '',
+  gst: '',
+  total: ''
+});
 
 interface RealizationModalProps {
   isOpen: boolean;
@@ -64,6 +81,7 @@ export const RealizationModal: React.FC<RealizationModalProps> = ({ isOpen, onCl
   // Bank & Notes
   const [bankAccountId, setBankAccountId] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
+  const [settlementExpenses, setSettlementExpenses] = useState<SettlementExpenseDraftRow[]>([createEmptyExpenseRow()]);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   // Sync state whenever invoice changes
@@ -130,6 +148,19 @@ export const RealizationModal: React.FC<RealizationModalProps> = ({ isOpen, onCl
       const firstRealizationAcc = invoice.realizations?.find((r) => r.bankAccountId)?.bankAccountId;
       setBankAccountId(firstRealizationAcc || bankAccounts[0]?.id || '');
       setNotes('');
+      if (invoice.settlementExpenses && invoice.settlementExpenses.length > 0) {
+        setSettlementExpenses(
+          invoice.settlementExpenses.map((item) => ({
+            id: item.id,
+            expense: item.expense || '',
+            charges: item.charges ? String(item.charges) : '',
+            gst: item.gst ? String(item.gst) : '',
+            total: item.total ? String(item.total) : ''
+          }))
+        );
+      } else {
+        setSettlementExpenses([createEmptyExpenseRow()]);
+      }
     }
   }, [invoice, bankAccounts]);
 
@@ -230,6 +261,46 @@ export const RealizationModal: React.FC<RealizationModalProps> = ({ isOpen, onCl
     }
   };
 
+  const handleAddExpenseRow = () => {
+    setSettlementExpenses((prev) => [...prev, createEmptyExpenseRow()]);
+  };
+
+  const handleRemoveExpenseRow = (rowId: string) => {
+    setSettlementExpenses((prev) => prev.filter((r) => r.id !== rowId));
+  };
+
+  const handleExpenseFieldChange = (
+    rowId: string,
+    field: 'expense' | 'charges' | 'gst' | 'total',
+    value: string
+  ) => {
+    setSettlementExpenses((prev) =>
+      prev.map((row) => {
+        if (row.id !== rowId) return row;
+        const next = { ...row, [field]: value };
+        if (field === 'charges' || field === 'gst') {
+          if (next.charges.trim() === '' && next.gst.trim() === '') {
+            next.total = '';
+          } else {
+            const c = parseFloat(next.charges) || 0;
+            const g = parseFloat(next.gst) || 0;
+            next.total = Number((c + g).toFixed(2)).toString();
+          }
+        }
+        return next;
+      })
+    );
+  };
+
+  const settlementExpenseTotals = settlementExpenses.reduce(
+    (acc, row) => ({
+      charges: acc.charges + (parseFloat(row.charges) || 0),
+      gst: acc.gst + (parseFloat(row.gst) || 0),
+      total: acc.total + (parseFloat(row.total) || 0)
+    }),
+    { charges: 0, gst: 0, total: 0 }
+  );
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -297,7 +368,16 @@ export const RealizationModal: React.FC<RealizationModalProps> = ({ isOpen, onCl
       balancePart2BankRef: isSplitBalance && part2USD > 0 ? balancePart2BankRef.trim() : undefined,
       totalShortfallUSD: isSettled && totalShortfallUSD > 0 ? totalShortfallUSD : undefined,
       bankAccountId: bankAccountId || undefined,
-      notes: notes.trim() || undefined
+      notes: notes.trim() || undefined,
+      settlementExpenses: settlementExpenses
+        .map<SettlementExpenseItem>((row) => ({
+          id: row.id,
+          expense: row.expense.trim(),
+          charges: parseFloat(row.charges) || 0,
+          gst: parseFloat(row.gst) || 0,
+          total: parseFloat(row.total) || 0
+        }))
+        .filter((row) => row.expense !== '' || row.charges > 0 || row.gst > 0 || row.total > 0)
     });
 
     setIsSubmitting(false);
@@ -1142,7 +1222,146 @@ export const RealizationModal: React.FC<RealizationModalProps> = ({ isOpen, onCl
           )}
         </div>
 
-        {/* SECTION 4: INTERNAL NOTES */}
+        {/* SECTION 4: SETTLEMENT EXPENSES (OPTIONAL) */}
+        <div className="p-4 rounded-2xl bg-slate-50/70 border border-slate-200 space-y-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
+                <Receipt className="w-4 h-4 text-slate-600" />
+                4. Settlement Expenses (Optional)
+              </h4>
+              <p className="text-[11px] text-ink-500 mt-0.5">
+                Record bank charges, SWIFT/wire fees, GST, or other settlement expenses. All fields are optional.
+              </p>
+            </div>
+            {permissions.canManageSalesRealization && (
+              <button
+                type="button"
+                onClick={handleAddExpenseRow}
+                className="px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 rounded-xl text-[11px] font-bold flex items-center gap-1 shadow-2xs transition cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5 text-rose-600" />
+                <span>Add Expense Row</span>
+              </button>
+            )}
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="bg-slate-100/80 text-[11px] font-bold text-ink-600 uppercase border-b border-slate-200">
+                  <th className="py-2 px-3 w-10 text-center">#</th>
+                  <th className="py-2 px-3 min-w-[200px]">Expenses</th>
+                  <th className="py-2 px-3 w-32 text-right">Charges (₹)</th>
+                  <th className="py-2 px-3 w-28 text-right">GST (₹)</th>
+                  <th className="py-2 px-3 w-32 text-right">Total (₹)</th>
+                  {permissions.canManageSalesRealization && (
+                    <th className="py-2 px-2 w-12 text-center">Action</th>
+                  )}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {settlementExpenses.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={permissions.canManageSalesRealization ? 6 : 5}
+                      className="py-4 px-3 text-center text-ink-400 text-[11px]"
+                    >
+                      No settlement expenses added. Click &quot;Add Expense Row&quot; to record expenses.
+                    </td>
+                  </tr>
+                ) : (
+                  settlementExpenses.map((row, idx) => (
+                    <tr key={row.id} className="hover:bg-slate-50/60">
+                      <td className="py-1.5 px-3 text-center text-ink-400 font-mono text-[11px]">
+                        {idx + 1}
+                      </td>
+                      <td className="py-1.5 px-2">
+                        <input
+                          type="text"
+                          value={row.expense}
+                          onChange={(e) => handleExpenseFieldChange(row.id, 'expense', e.target.value)}
+                          placeholder="e.g. Bank Wire / SWIFT / Commission"
+                          disabled={!permissions.canManageSalesRealization}
+                          className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium outline-none focus:border-rose-500"
+                        />
+                      </td>
+                      <td className="py-1.5 px-2">
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          value={row.charges}
+                          onChange={(e) => handleExpenseFieldChange(row.id, 'charges', e.target.value)}
+                          placeholder="0.00"
+                          disabled={!permissions.canManageSalesRealization}
+                          className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono text-right outline-none focus:border-rose-500"
+                        />
+                      </td>
+                      <td className="py-1.5 px-2">
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          value={row.gst}
+                          onChange={(e) => handleExpenseFieldChange(row.id, 'gst', e.target.value)}
+                          placeholder="0.00"
+                          disabled={!permissions.canManageSalesRealization}
+                          className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono text-right outline-none focus:border-rose-500"
+                        />
+                      </td>
+                      <td className="py-1.5 px-2">
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          value={row.total}
+                          onChange={(e) => handleExpenseFieldChange(row.id, 'total', e.target.value)}
+                          placeholder="0.00"
+                          disabled={!permissions.canManageSalesRealization}
+                          className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold text-right text-ink-900 outline-none focus:border-rose-500"
+                        />
+                      </td>
+                      {permissions.canManageSalesRealization && (
+                        <td className="py-1.5 px-2 text-center">
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveExpenseRow(row.id)}
+                            title="Remove expense row"
+                            className="p-1 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  ))
+                )}
+              </tbody>
+              {settlementExpenses.length > 0 && (
+                <tfoot>
+                  <tr className="bg-slate-100/70 border-t border-slate-200 font-bold text-ink-800 text-[11px]">
+                    <td colSpan={2} className="py-2 px-3 text-right uppercase tracking-wide text-ink-600">
+                      Total Settlement Expenses
+                    </td>
+                    <td className="py-2 px-3 text-right font-mono">
+                      {formatINR(settlementExpenseTotals.charges)}
+                    </td>
+                    <td className="py-2 px-3 text-right font-mono">
+                      {formatINR(settlementExpenseTotals.gst)}
+                    </td>
+                    <td className="py-2 px-3 text-right font-mono text-rose-800 font-extrabold">
+                      {formatINR(settlementExpenseTotals.total)}
+                    </td>
+                    {permissions.canManageSalesRealization && <td />}
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </div>
+        </div>
+
+        {/* SECTION 5: INTERNAL NOTES */}
         <div className="text-xs">
           <div>
             <label className="block text-[11px] font-bold text-ink-700 mb-1">Settlement Notes / Advice Remarks</label>

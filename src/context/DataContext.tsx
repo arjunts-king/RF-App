@@ -24,6 +24,7 @@ import {
   SpeciesHead,
   SalesInvoice,
   SalesInvoiceLine,
+  SettlementExpenseItem,
   SalesCurrency,
   RealizationRecord,
   RealizationStatus,
@@ -295,6 +296,7 @@ interface DataContextType {
       balancePart2BankRef?: string;
       totalShortfallUSD?: number;
       bankPreDeterminedExchangeRate?: number;
+      settlementExpenses?: SettlementExpenseItem[];
       bankAccountId?: string;
       notes?: string;
     }
@@ -4462,6 +4464,7 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
       balancePart2BankRef?: string;
       totalShortfallUSD?: number;
       bankPreDeterminedExchangeRate?: number;
+      settlementExpenses?: SettlementExpenseItem[];
       bankAccountId?: string;
       notes?: string;
     }
@@ -4672,6 +4675,27 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
       ? Number((totalRealizedINR / totalRealizedCurrency).toFixed(7))
       : bankRate;
 
+    const normalizedSettlementExpenses: SettlementExpenseItem[] | undefined = (() => {
+      if (!settlementData.settlementExpenses || settlementData.settlementExpenses.length === 0) return undefined;
+      const cleaned = settlementData.settlementExpenses
+        .map((item, idx) => {
+          const expense = String(item.expense || '').trim();
+          const charges = Number(item.charges) || 0;
+          const gst = Number(item.gst) || 0;
+          const rawTotal = Number(item.total) || 0;
+          const total = charges > 0 || gst > 0 ? Number((charges + gst).toFixed(2)) : Number(rawTotal.toFixed(2));
+          return {
+            id: item.id || `settle-exp-${Date.now()}-${idx}`,
+            expense,
+            charges: Number(charges.toFixed(2)),
+            gst: Number(gst.toFixed(2)),
+            total
+          };
+        })
+        .filter((item) => item.expense !== '' || item.charges > 0 || item.gst > 0 || item.total > 0);
+      return cleaned.length > 0 ? cleaned : undefined;
+    })();
+
     const updatedInvoice: SalesInvoice = {
       ...invoice,
       advanceTermsUSD: advanceTermsUSD && advanceTermsUSD > 0 ? advanceTermsUSD : undefined,
@@ -4701,6 +4725,7 @@ export const DataProvider: React.FC<{ children: ReactNode; financialYear?: Finan
       balancePart2BankRef: isSplitBalance && balPart2USD > 0 ? balPart2BankRef : undefined,
       totalShortfallUSD: totalShortfallUSD && totalShortfallUSD > 0 ? totalShortfallUSD : undefined,
       bankPreDeterminedExchangeRate: bankRate,
+      settlementExpenses: normalizedSettlementExpenses,
       realizations: updatedRealizations,
       totalRealizedCurrency,
       balanceRealizationCurrency,
