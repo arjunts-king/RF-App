@@ -90,6 +90,16 @@ interface BankContextValue {
   // Period Lock & Rebuild
   isDateLocked: (dateStr: string) => boolean;
   rebuildAndVerify: () => BankRebuildReport;
+
+  // Bulk Import
+  bulkImportBankTransactions: (
+    rows: Array<
+      Omit<
+        BankTransaction,
+        'id' | 'transactionNo' | 'financialYear' | 'ledgerEntries' | 'createdBy' | 'createdByRole' | 'createdAt' | 'isAutoPosted' | 'sourceTag'
+      >
+    >
+  ) => { imported: number; skipped: number; message: string };
 }
 
 const BankContext = createContext<BankContextValue | undefined>(undefined);
@@ -1219,6 +1229,81 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     return report;
   };
 
+  const bulkImportBankTransactions: BankContextValue['bulkImportBankTransactions'] = (rows) => {
+    if (!permissions.canCreateEditBankTransactions) {
+      return { imported: 0, skipped: rows.length, message: 'Unauthorized: Viewer cannot import transactions.' };
+    }
+
+    let imported = 0;
+    let skipped = 0;
+    const now = new Date().toISOString();
+
+    setBankTransactions((prev) => {
+      const next = [...prev];
+      for (const row of rows) {
+        if (!row.amount || row.amount <= 0 || !row.bankAccountId || !row.date) {
+          skipped += 1;
+          continue;
+        }
+        if (row.type === 'Transfer' && (!row.toAccountId || row.toAccountId === row.bankAccountId)) {
+          skipped += 1;
+          continue;
+        }
+        if (row.type !== 'Transfer' && !row.headId) {
+          skipped += 1;
+          continue;
+        }
+        if (isDateLocked(row.date) && !permissions.isOwnerAdmin) {
+          skipped += 1;
+          continue;
+        }
+
+        const id = `btxn-imp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}-${imported}`;
+        const transactionNo = getNextTxnNo(next);
+        const newTxn: BankTransaction = {
+          ...row,
+          headId: row.type === 'Transfer' ? undefined : row.headId,
+          toAccountId: row.type === 'Transfer' ? row.toAccountId : undefined,
+          id,
+          transactionNo,
+          financialYear: deriveFinancialYear(row.date),
+          sourceTag: 'manual',
+          isAutoPosted: false,
+          ledgerEntries: buildDoubleEntryLines(
+            id,
+            row.type,
+            row.bankAccountId,
+            row.type === 'Transfer' ? undefined : row.headId,
+            row.type === 'Transfer' ? row.toAccountId : undefined,
+            row.amount
+          ),
+          createdBy: currentUser.email,
+          createdByRole: currentUser.role,
+          createdAt: now,
+        };
+        next.unshift(newTxn);
+        imported += 1;
+      }
+      return next;
+    });
+
+    if (imported > 0) {
+      appendBankAudit({
+        action: 'CREATE',
+        entityType: 'BankTransaction',
+        entityId: 'bulk-import',
+        summary: `Bulk imported ${imported} bank transaction(s)${skipped > 0 ? ` (${skipped} skipped)` : ''}`,
+      });
+      logAudit('CREATE', 'BankTransaction', `BULK (${imported})`, {
+        changeReason: `Imported ${imported} bank transactions from Excel/CSV`,
+      });
+    }
+
+    const msg = `Imported ${imported} transaction(s)${skipped > 0 ? `, ${skipped} skipped` : ''}.`;
+    showToast(msg, imported > 0 ? 'success' : 'warning');
+    return { imported, skipped, message: msg };
+  };
+
   return (
     <BankContext.Provider
       value={{
@@ -1254,6 +1339,7 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         generateDueRecurringDrafts,
         isDateLocked,
         rebuildAndVerify,
+        bulkImportBankTransactions,
       }}
     >
       {children}

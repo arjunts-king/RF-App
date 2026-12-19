@@ -82,6 +82,7 @@ const BankReconciliationView = lazy(() => import('./components/bank/BankReconcil
 const ChequeAndRecurringView = lazy(() => import('./components/bank/ChequeAndRecurringView').then(m => ({ default: m.ChequeAndRecurringView })));
 const CashFlowAndAlertsView = lazy(() => import('./components/bank/CashFlowAndAlertsView').then(m => ({ default: m.CashFlowAndAlertsView })));
 const BankAuditAndControlView = lazy(() => import('./components/bank/BankAuditAndControlView').then(m => ({ default: m.BankAuditAndControlView })));
+const BankExcelImportView = lazy(() => import('./components/bank/BankExcelImportView').then(m => ({ default: m.BankExcelImportView })));
 
 import {
   LayoutDashboard,
@@ -556,7 +557,7 @@ const MainLayout: React.FC = () => {
               {bankTab === 'bank-dashboard' && (
                 <BankDashboard onNavigateTab={(tab) => setBankTab(tab)} />
               )}
-              {bankTab === 'bank-transactions' && <TransactionsRegisterView />}
+              {bankTab === 'bank-transactions' && <TransactionsRegisterView onNavigateTab={(tab) => setBankTab(tab)} />}
               {bankTab === 'bank-ledger' && <BankAccountLedgerView />}
               {bankTab === 'head-ledger' && <TransactionHeadLedgerView />}
               {bankTab === 'bank-accounts' && <BankAccountsManager />}
@@ -564,6 +565,7 @@ const MainLayout: React.FC = () => {
               {bankTab === 'bank-reconciliation' && <BankReconciliationView />}
               {bankTab === 'cheque-recurring' && <ChequeAndRecurringView />}
               {bankTab === 'cashflow-alerts' && <CashFlowAndAlertsView />}
+              {bankTab === 'bank-import' && <BankExcelImportView onNavigateTab={(tab) => setBankTab(tab)} />}
               {bankTab === 'bank-audit' && <BankAuditAndControlView />}
             </>
           )}

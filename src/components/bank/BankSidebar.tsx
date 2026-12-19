@@ -16,6 +16,7 @@ import {
   ShieldAlert,
   Database,
   Lock,
+  FileSpreadsheet,
 } from 'lucide-react';
 
 export type BankNavTab =
@@ -28,6 +29,7 @@ export type BankNavTab =
   | 'bank-reconciliation'
   | 'cheque-recurring'
   | 'cashflow-alerts'
+  | 'bank-import'
   | 'bank-audit';
 
 interface BankSidebarProps {
@@ -67,6 +69,14 @@ export const BankSidebar: React.FC<BankSidebarProps> = ({ activeTab, onTabChange
           badge: draftCount > 0 ? `${draftCount} draft` : undefined,
           badgeColor: draftCount > 0 ? 'bg-amber-100 text-amber-800' : undefined,
           desc: 'Record Payment, Receipt & Transfer; view Day Book & Vouchers',
+        },
+        {
+          id: 'bank-import',
+          label: 'Excel / CSV Import',
+          icon: FileSpreadsheet,
+          badge: 'Bulk',
+          desc: 'Import transactions, bank accounts & heads from Excel/CSV',
+          show: permissions.canCreateEditBankTransactions,
         },
       ],
     },

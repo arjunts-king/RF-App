@@ -352,6 +352,16 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       category: 'Bank and Transactions',
       permission: permissions.canReconcileBank
     },
+    {
+      id: 'bank-import',
+      title: 'Bank & Transactions Excel / CSV Import',
+      subtitle: 'Bulk import transactions, bank accounts & heads',
+      module: 'bank',
+      tab: 'bank-import',
+      icon: FileSpreadsheet,
+      category: 'Bank and Transactions',
+      permission: permissions.canCreateEditBankTransactions
+    },
 
     // Production Screens
     {

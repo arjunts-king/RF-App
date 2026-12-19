@@ -279,7 +279,8 @@ export const Navbar: React.FC<NavbarProps> = ({
       title: 'TREASURY & DAY BOOK',
       items: [
         { id: 'bank-dashboard', label: 'Bank & Cash Dashboard', icon: BarChart3, desc: 'Balances, inflows vs outflows & head spend' },
-        { id: 'bank-transactions', label: 'Transactions & Day Book', icon: Receipt, desc: 'Payment, Receipt & Transfer register' }
+        { id: 'bank-transactions', label: 'Transactions & Day Book', icon: Receipt, desc: 'Payment, Receipt & Transfer register' },
+        { id: 'bank-import', label: 'Excel / CSV Import', icon: FileSpreadsheet, desc: 'Bulk import transactions, accounts & heads', show: permissions.canCreateEditBankTransactions }
       ]
     },
     {
