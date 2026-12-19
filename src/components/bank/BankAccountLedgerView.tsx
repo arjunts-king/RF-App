@@ -212,69 +212,58 @@ export const BankAccountLedgerView: React.FC = () => {
 
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
-                <thead className="bg-slate-50 text-slate-500 uppercase font-bold border-b border-slate-200">
+                <thead className="bg-slate-50 text-slate-600 uppercase font-bold border-b border-slate-200">
                   <tr>
                     <th className="py-2.5 px-3 text-left">Date</th>
-                    <th className="py-2.5 px-3 text-left">Reference</th>
-                    <th className="py-2.5 px-3 text-left">Transaction Head</th>
-                    <th className="py-2.5 px-3 text-left">Party</th>
-                    <th className="py-2.5 px-3 text-left">Narration</th>
-                    <th className="py-2.5 px-3 text-right">Money Out (₹)</th>
-                    <th className="py-2.5 px-3 text-right">Money In (₹)</th>
-                    <th className="py-2.5 px-3 text-right">Running Balance (₹)</th>
+                    <th className="py-2.5 px-3 text-left">Expense Head</th>
+                    <th className="py-2.5 px-3 text-left">Narrations</th>
+                    <th className="py-2.5 px-3 text-right">Dr</th>
+                    <th className="py-2.5 px-3 text-right">Cr</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  <tr className="bg-slate-50/50 font-semibold">
-                    <td colSpan={7} className="py-2 px-3 text-slate-600">
-                      Opening Balance
-                    </td>
-                    <td className="py-2 px-3 text-right font-mono font-bold text-slate-800">
-                      ₹{l.openingBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    </td>
-                  </tr>
                   {l.rows.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="py-6 text-center text-slate-400">
+                      <td colSpan={5} className="py-6 text-center text-slate-400">
                         No transactions in this period.
                       </td>
                     </tr>
                   ) : (
-                    l.rows.map((r) => (
-                      <tr
-                        key={r.transaction.id}
-                        onClick={() => setViewingTxn(r.transaction)}
-                        className="cursor-pointer hover:bg-rose-50/40 transition"
-                      >
-                        <td className="py-2 px-3 whitespace-nowrap text-slate-600">{r.date}</td>
-                        <td className="py-2 px-3 font-semibold text-slate-800 whitespace-nowrap">{r.reference}</td>
-                        <td className="py-2 px-3 text-slate-700">{r.headName}</td>
-                        <td className="py-2 px-3 text-slate-600">{r.partyDisplay}</td>
-                        <td className="py-2 px-3 max-w-[220px] truncate text-slate-600">{r.narration}</td>
-                        <td className="py-2 px-3 text-right font-mono font-bold text-rose-700">
-                          {r.moneyOut > 0 ? `₹${r.moneyOut.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—'}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono font-bold text-emerald-700">
-                          {r.moneyIn > 0 ? `₹${r.moneyIn.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—'}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono font-bold text-slate-900">
-                          ₹{r.runningBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                        </td>
-                      </tr>
-                    ))
+                    l.rows.map((r) => {
+                      const headOrAccount =
+                        r.transaction.headId || r.transaction.type === 'Transfer'
+                          ? r.headName
+                          : r.partyDisplay !== '—'
+                          ? r.partyDisplay
+                          : r.headName;
+                      return (
+                        <tr
+                          key={r.transaction.id}
+                          onClick={() => setViewingTxn(r.transaction)}
+                          className="cursor-pointer hover:bg-rose-50/40 transition"
+                        >
+                          <td className="py-2 px-3 whitespace-nowrap text-slate-600">{r.date}</td>
+                          <td className="py-2 px-3 font-semibold text-slate-800">{headOrAccount}</td>
+                          <td className="py-2 px-3 text-slate-600">{r.narration}</td>
+                          <td className="py-2 px-3 text-right font-mono font-bold text-rose-700">
+                            {r.moneyOut > 0 ? r.moneyOut.toLocaleString('en-IN') : ''}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono font-bold text-emerald-700">
+                            {r.moneyIn > 0 ? r.moneyIn.toLocaleString('en-IN') : ''}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                   <tr className="bg-slate-100/80 font-extrabold border-t-2 border-slate-300">
-                    <td colSpan={5} className="py-2.5 px-3 text-slate-800">
-                      Totals & Closing Balance
+                    <td colSpan={3} className="py-2.5 px-3 text-slate-800">
+                      Total
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-rose-700">
-                      ₹{l.totalOut.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      {l.totalOut.toLocaleString('en-IN')}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-emerald-700">
-                      ₹{l.totalIn.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono text-slate-900">
-                      ₹{l.closingBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      {l.totalIn.toLocaleString('en-IN')}
                     </td>
                   </tr>
                 </tbody>

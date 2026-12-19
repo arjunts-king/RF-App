@@ -8,7 +8,6 @@ import {
   TransactionHead,
   TransactionHeadLedgerResult,
 } from '../types';
-import { maskAccountNumber } from './bankCalculations';
 
 function fmtINR(val: number): string {
   return `₹${(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -78,7 +77,7 @@ function openPrintWindow(title: string, htmlBody: string, business?: BusinessSet
 
 export function exportBankAccountLedgerExcel(
   ledgers: BankAccountLedgerResult[],
-  periodLabel: string
+  _periodLabel: string
 ) {
   const wb = XLSX.utils.book_new();
   const usedNames = new Set<string>();
@@ -93,34 +92,30 @@ export function exportBankAccountLedgerExcel(
     usedNames.add(sheetName);
 
     const rows: any[][] = [
-      [`Bank Book Statement — ${l.account.name} (${l.account.code})`],
-      [`Bank: ${l.account.bank} | Type: ${l.account.accountType} | A/c: ${maskAccountNumber(l.account.accountNumber)} | Period: ${periodLabel}`],
-      [],
-      ['Date', 'Txn No', 'Reference', 'Transaction Head / Counterparty', 'Party', 'Mode', 'Narration', 'Money Out (₹)', 'Money In (₹)', 'Running Balance (₹)'],
-      ['', '', '', 'Opening Balance', '', '', '', '', '', l.openingBalance],
+      ['Total', '', '', l.totalOut, l.totalIn],
+      [`${l.account.name} ${l.account.accountNumber || l.account.code}`],
+      ['Date', 'Expense Head', 'Narrations', 'Dr', 'Cr'],
     ];
 
     for (const r of l.rows) {
+      const headOrAccount =
+        r.transaction.headId || r.transaction.type === 'Transfer'
+          ? r.headName
+          : r.partyDisplay !== '—'
+          ? r.partyDisplay
+          : r.headName;
       rows.push([
         r.date,
-        r.transaction.transactionNo,
-        r.reference,
-        r.headName,
-        r.partyDisplay,
-        r.transaction.paymentMode,
+        headOrAccount,
         r.narration,
         r.moneyOut || '',
         r.moneyIn || '',
-        r.runningBalance,
       ]);
     }
 
-    rows.push([]);
-    rows.push(['', '', '', 'Total Movement & Closing Balance', '', '', '', l.totalOut, l.totalIn, l.closingBalance]);
-
     const ws = XLSX.utils.aoa_to_sheet(rows);
     ws['!cols'] = [
-      { wch: 12 }, { wch: 12 }, { wch: 16 }, { wch: 28 }, { wch: 22 }, { wch: 10 }, { wch: 32 }, { wch: 15 }, { wch: 15 }, { wch: 18 },
+      { wch: 12 }, { wch: 24 }, { wch: 30 }, { wch: 14 }, { wch: 14 },
     ];
     XLSX.utils.book_append_sheet(wb, ws, sheetName);
   }
@@ -136,46 +131,40 @@ export function printBankAccountLedgerPDF(
   const sections = ledgers
     .map((l) => {
       const rowsHtml = l.rows
-        .map(
-          (r) => `
+        .map((r) => {
+          const headOrAccount =
+            r.transaction.headId || r.transaction.type === 'Transfer'
+              ? r.headName
+              : r.partyDisplay !== '—'
+              ? r.partyDisplay
+              : r.headName;
+          return `
         <tr>
           <td>${r.date}</td>
-          <td>${r.reference}</td>
-          <td>${r.headName}</td>
-          <td>${r.partyDisplay}</td>
+          <td>${headOrAccount}</td>
           <td>${r.narration}</td>
-          <td class="num out">${r.moneyOut > 0 ? fmtINR(r.moneyOut) : '—'}</td>
-          <td class="num in">${r.moneyIn > 0 ? fmtINR(r.moneyIn) : '—'}</td>
-          <td class="num">${fmtINR(r.runningBalance)}</td>
-        </tr>`
-        )
+          <td class="num out">${r.moneyOut > 0 ? r.moneyOut.toLocaleString('en-IN') : ''}</td>
+          <td class="num in">${r.moneyIn > 0 ? r.moneyIn.toLocaleString('en-IN') : ''}</td>
+        </tr>`;
+        })
         .join('');
 
       return `
       <div style="margin-bottom: 28px; page-break-inside: avoid;">
-        <h2 style="margin: 0 0 6px; font-size: 14px;">${l.account.name} (${l.account.code}) — ${l.account.bank} [${maskAccountNumber(l.account.accountNumber)}]</h2>
-        <div style="font-size: 11px; color: #64748b; margin-bottom: 8px;">Period: ${periodLabel} · Type: ${l.account.accountType}</div>
-        <div class="summary-grid">
-          <div class="summary-card"><div class="label">Opening Balance</div><div class="val">${fmtINR(l.openingBalance)}</div></div>
-          <div class="summary-card"><div class="label">Total Money In</div><div class="val in">${fmtINR(l.totalIn)}</div></div>
-          <div class="summary-card"><div class="label">Total Money Out</div><div class="val out">${fmtINR(l.totalOut)}</div></div>
-          <div class="summary-card"><div class="label">Closing Balance</div><div class="val">${fmtINR(l.closingBalance)}</div></div>
-        </div>
+        <h2 style="margin: 0 0 6px; font-size: 14px;">${l.account.name} ${l.account.accountNumber || l.account.code}</h2>
+        <div style="font-size: 11px; color: #64748b; margin-bottom: 8px;">Period: ${periodLabel} · Opening: ${fmtINR(l.openingBalance)} · Closing: ${fmtINR(l.closingBalance)}</div>
         <table>
           <thead>
             <tr>
-              <th>Date</th><th>Reference</th><th>Transaction Head</th><th>Party</th><th>Narration</th>
-              <th class="num">Money Out</th><th class="num">Money In</th><th class="num">Running Balance</th>
+              <th>Date</th><th>Expense Head</th><th>Narrations</th><th class="num">Dr</th><th class="num">Cr</th>
             </tr>
           </thead>
           <tbody>
-            <tr><td colspan="7"><strong>Opening Balance</strong></td><td class="num"><strong>${fmtINR(l.openingBalance)}</strong></td></tr>
-            ${rowsHtml || '<tr><td colspan="8" style="text-align:center;color:#64748b;">No transactions in selected period</td></tr>'}
+            ${rowsHtml || '<tr><td colspan="5" style="text-align:center;color:#64748b;">No transactions in selected period</td></tr>'}
             <tr class="tfoot-row">
-              <td colspan="5">Closing Totals</td>
-              <td class="num out">${fmtINR(l.totalOut)}</td>
-              <td class="num in">${fmtINR(l.totalIn)}</td>
-              <td class="num">${fmtINR(l.closingBalance)}</td>
+              <td colspan="3">Total</td>
+              <td class="num out">${l.totalOut.toLocaleString('en-IN')}</td>
+              <td class="num in">${l.totalIn.toLocaleString('en-IN')}</td>
             </tr>
           </tbody>
         </table>
@@ -193,30 +182,23 @@ export function exportTransactionHeadLedgerExcel(
 ) {
   const wb = XLSX.utils.book_new();
   const rows: any[][] = [
-    [`Transaction Head Ledger — ${title}`],
-    [`Period: ${periodLabel}`],
-    [],
-    ['Date', 'Txn No', 'Bank Account', 'Reference', 'Account', 'Mode', 'Narration', 'Payment (Out ₹)', 'Receipt (In ₹)', 'Running Net (₹)'],
+    ['Total', '', '', ledger.totalPayments, ledger.totalReceipts],
+    [`${title} (${periodLabel})`],
+    ['Date', 'Account', 'Narrations', 'Dr', 'Cr'],
   ];
 
   for (const r of ledger.rows) {
     rows.push([
       r.date,
-      r.transaction.transactionNo,
-      r.bankAccountName,
-      r.reference,
-      r.partyDisplay,
-      r.transaction.paymentMode,
+      r.partyDisplay !== '—' ? r.partyDisplay : r.bankAccountName,
       r.narration,
       r.paymentAmount || '',
       r.receiptAmount || '',
-      r.runningTotal,
     ]);
   }
-  rows.push([]);
-  rows.push(['', '', '', 'TOTALS', '', '', '', ledger.totalPayments, ledger.totalReceipts, ledger.netMovement]);
 
   const ws1 = XLSX.utils.aoa_to_sheet(rows);
+  ws1['!cols'] = [{ wch: 12 }, { wch: 24 }, { wch: 30 }, { wch: 14 }, { wch: 14 }];
   XLSX.utils.book_append_sheet(wb, ws1, 'Head Ledger');
 
   const subRows: any[][] = [
@@ -245,39 +227,28 @@ export function printTransactionHeadLedgerPDF(
       (r) => `
     <tr>
       <td>${r.date}</td>
-      <td>${r.bankAccountName}</td>
-      <td>${r.reference}</td>
-      <td>${r.partyDisplay}</td>
+      <td>${r.partyDisplay !== '—' ? r.partyDisplay : r.bankAccountName}</td>
       <td>${r.narration}</td>
-      <td class="num out">${r.paymentAmount > 0 ? fmtINR(r.paymentAmount) : '—'}</td>
-      <td class="num in">${r.receiptAmount > 0 ? fmtINR(r.receiptAmount) : '—'}</td>
-      <td class="num">${fmtINR(r.runningTotal)}</td>
+      <td class="num out">${r.paymentAmount > 0 ? r.paymentAmount.toLocaleString('en-IN') : ''}</td>
+      <td class="num in">${r.receiptAmount > 0 ? r.receiptAmount.toLocaleString('en-IN') : ''}</td>
     </tr>`
     )
     .join('');
 
   const html = `
     <div style="margin-bottom: 12px; font-size: 13px;"><strong>${title}</strong> · Period: ${periodLabel}</div>
-    <div class="summary-grid">
-      <div class="summary-card"><div class="label">Transactions</div><div class="val">${ledger.rows.length}</div></div>
-      <div class="summary-card"><div class="label">Total Receipts (In)</div><div class="val in">${fmtINR(ledger.totalReceipts)}</div></div>
-      <div class="summary-card"><div class="label">Total Payments (Out)</div><div class="val out">${fmtINR(ledger.totalPayments)}</div></div>
-      <div class="summary-card"><div class="label">Net Movement</div><div class="val">${fmtINR(ledger.netMovement)}</div></div>
-    </div>
     <table>
       <thead>
         <tr>
-          <th>Date</th><th>Bank Account</th><th>Reference</th><th>Account</th><th>Narration</th>
-          <th class="num">Payment</th><th class="num">Receipt</th><th class="num">Running Net</th>
+          <th>Date</th><th>Account</th><th>Narrations</th><th class="num">Dr</th><th class="num">Cr</th>
         </tr>
       </thead>
       <tbody>
-        ${rowsHtml || '<tr><td colspan="8" style="text-align:center;color:#64748b;">No transactions found</td></tr>'}
+        ${rowsHtml || '<tr><td colspan="5" style="text-align:center;color:#64748b;">No transactions found</td></tr>'}
         <tr class="tfoot-row">
-          <td colspan="5">Totals</td>
-          <td class="num out">${fmtINR(ledger.totalPayments)}</td>
-          <td class="num in">${fmtINR(ledger.totalReceipts)}</td>
-          <td class="num">${fmtINR(ledger.netMovement)}</td>
+          <td colspan="3">Total</td>
+          <td class="num out">${ledger.totalPayments.toLocaleString('en-IN')}</td>
+          <td class="num in">${ledger.totalReceipts.toLocaleString('en-IN')}</td>
         </tr>
       </tbody>
     </table>`;
@@ -381,7 +352,7 @@ export function printTransactionVoucherPDF(
 
 export function exportAccountWiseLedgerExcel(
   ledgers: AccountWiseLedgerResult[],
-  periodLabel: string
+  _periodLabel: string
 ) {
   const wb = XLSX.utils.book_new();
   const usedNames = new Set<string>();
@@ -396,32 +367,23 @@ export function exportAccountWiseLedgerExcel(
     usedNames.add(sheetName);
 
     const rows: any[][] = [
-      [`Account Wise Ledger — ${l.account.name} (${l.account.code})`],
-      [`Category: ${l.account.category} | Period: ${periodLabel}`],
-      [],
-      ['Date', 'Txn No', 'Reference', 'Bank Account', 'Head', 'Mode', 'Narration', 'Debit / Out (₹)', 'Credit / In (₹)', 'Running Balance (₹)'],
-      ['', '', '', 'Opening Balance', '', '', '', '', '', l.openingBalance],
+      ['Total', '', '', l.totalDebit, l.totalCredit],
+      [`${l.account.name} (${l.account.code}) — ${l.account.category}`],
+      ['Date', 'Bank Account', 'Narrations', 'Dr', 'Cr'],
     ];
 
     for (const r of l.rows) {
       rows.push([
         r.date,
-        r.transaction.transactionNo,
-        r.reference,
         r.bankAccountName,
-        r.headName,
-        r.transaction.paymentMode,
         r.narration,
         r.debitAmount || '',
         r.creditAmount || '',
-        r.runningBalance,
       ]);
     }
 
-    rows.push([]);
-    rows.push(['', '', '', 'Totals & Closing Balance', '', '', '', l.totalDebit, l.totalCredit, l.closingBalance]);
-
     const ws = XLSX.utils.aoa_to_sheet(rows);
+    ws['!cols'] = [{ wch: 12 }, { wch: 24 }, { wch: 30 }, { wch: 14 }, { wch: 14 }];
     XLSX.utils.book_append_sheet(wb, ws, sheetName);
   }
 
@@ -440,13 +402,10 @@ export function printAccountWiseLedgerPDF(
           (r) => `
         <tr>
           <td>${r.date}</td>
-          <td>${r.reference}</td>
           <td>${r.bankAccountName}</td>
-          <td>${r.headName}</td>
           <td>${r.narration}</td>
-          <td class="num out">${r.debitAmount > 0 ? fmtINR(r.debitAmount) : '—'}</td>
-          <td class="num in">${r.creditAmount > 0 ? fmtINR(r.creditAmount) : '—'}</td>
-          <td class="num">${fmtINR(r.runningBalance)}</td>
+          <td class="num out">${r.debitAmount > 0 ? r.debitAmount.toLocaleString('en-IN') : ''}</td>
+          <td class="num in">${r.creditAmount > 0 ? r.creditAmount.toLocaleString('en-IN') : ''}</td>
         </tr>`
         )
         .join('');
@@ -454,28 +413,19 @@ export function printAccountWiseLedgerPDF(
       return `
       <div style="margin-bottom: 28px; page-break-inside: avoid;">
         <h2 style="margin: 0 0 6px; font-size: 14px;">${l.account.name} (${l.account.code}) — ${l.account.category}</h2>
-        <div style="font-size: 11px; color: #64748b; margin-bottom: 8px;">Period: ${periodLabel}</div>
-        <div class="summary-grid">
-          <div class="summary-card"><div class="label">Opening Balance</div><div class="val">${fmtINR(l.openingBalance)}</div></div>
-          <div class="summary-card"><div class="label">Total Debit (Out)</div><div class="val out">${fmtINR(l.totalDebit)}</div></div>
-          <div class="summary-card"><div class="label">Total Credit (In)</div><div class="val in">${fmtINR(l.totalCredit)}</div></div>
-          <div class="summary-card"><div class="label">Closing Balance</div><div class="val">${fmtINR(l.closingBalance)}</div></div>
-        </div>
+        <div style="font-size: 11px; color: #64748b; margin-bottom: 8px;">Period: ${periodLabel} · Opening: ${fmtINR(l.openingBalance)} · Closing: ${fmtINR(l.closingBalance)}</div>
         <table>
           <thead>
             <tr>
-              <th>Date</th><th>Reference</th><th>Bank Account</th><th>Head</th><th>Narration</th>
-              <th class="num">Debit (Out)</th><th class="num">Credit (In)</th><th class="num">Running Balance</th>
+              <th>Date</th><th>Bank Account</th><th>Narrations</th><th class="num">Dr</th><th class="num">Cr</th>
             </tr>
           </thead>
           <tbody>
-            <tr><td colspan="7"><strong>Opening Balance</strong></td><td class="num"><strong>${fmtINR(l.openingBalance)}</strong></td></tr>
-            ${rowsHtml || '<tr><td colspan="8" style="text-align:center;color:#64748b;">No transactions in selected period</td></tr>'}
+            ${rowsHtml || '<tr><td colspan="5" style="text-align:center;color:#64748b;">No transactions in selected period</td></tr>'}
             <tr class="tfoot-row">
-              <td colspan="5">Closing Totals</td>
-              <td class="num out">${fmtINR(l.totalDebit)}</td>
-              <td class="num in">${fmtINR(l.totalCredit)}</td>
-              <td class="num">${fmtINR(l.closingBalance)}</td>
+              <td colspan="3">Total</td>
+              <td class="num out">${l.totalDebit.toLocaleString('en-IN')}</td>
+              <td class="num in">${l.totalCredit.toLocaleString('en-IN')}</td>
             </tr>
           </tbody>
         </table>

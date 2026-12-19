@@ -34,6 +34,7 @@ interface ParsedTxnRow {
   toAccountDisplay?: string;
   headId?: string;
   headDisplay?: string;
+  ledgerAccountId?: string;
   amount: number;
   paymentMode: BankPaymentMode;
   reference?: string;
@@ -113,11 +114,42 @@ function parseExcelDate(raw: unknown): string {
   }
   const s = String(raw).trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-  if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+  const dmy4 = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (dmy4) return `${dmy4[3]}-${dmy4[2].padStart(2, '0')}-${dmy4[1].padStart(2, '0')}`;
+  const dmy2 = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2})$/);
+  if (dmy2) {
+    const yr = parseInt(dmy2[3], 10) >= 70 ? `19${dmy2[3]}` : `20${dmy2[3]}`;
+    return `${yr}-${dmy2[2].padStart(2, '0')}-${dmy2[1].padStart(2, '0')}`;
+  }
   const d = new Date(s);
   if (!isNaN(d.getTime())) return d.toISOString().split('T')[0];
   return '';
+}
+
+function sheetToObjectsSmart(ws: XLSX.WorkSheet): Record<string, any>[] {
+  const aoa = XLSX.utils.sheet_to_json<any[]>(ws, { header: 1, defval: '' });
+  if (aoa.length === 0) return [];
+  // Find header row (first row containing 'date' and ('dr'/'debit'/'amount'/'expensehead'/'narrations'))
+  let headerIdx = 0;
+  for (let i = 0; i < Math.min(10, aoa.length); i++) {
+    const cells = (aoa[i] || []).map((c) => norm(c));
+    if (cells.includes('date') && (cells.includes('dr') || cells.includes('debit') || cells.includes('amount') || cells.includes('cr'))) {
+      headerIdx = i;
+      break;
+    }
+  }
+  const headers = (aoa[headerIdx] || []).map((h, idx) => String(h ?? '').trim() || `Col${idx}`);
+  const rows: Record<string, any>[] = [];
+  for (let i = headerIdx + 1; i < aoa.length; i++) {
+    const rowArr = aoa[i] || [];
+    if (rowArr.every((v) => v === '' || v === null || v === undefined)) continue;
+    const obj: Record<string, any> = {};
+    headers.forEach((h, idx) => {
+      obj[h] = rowArr[idx] ?? '';
+    });
+    rows.push(obj);
+  }
+  return rows;
 }
 
 function normalizePaymentMode(raw: unknown): BankPaymentMode {
@@ -135,15 +167,19 @@ export const BankExcelImportView: React.FC<BankExcelImportViewProps> = ({ onNavi
   const {
     bankAccounts,
     transactionHeads,
+    ledgerAccounts,
     bankTransactions,
     bulkImportBankTransactions,
     saveBankAccount,
     saveTransactionHead,
+    saveLedgerAccount,
     isDateLocked,
   } = useBank();
   const { permissions } = useAuth();
 
   const [importType, setImportType] = useState<'transactions' | 'accounts' | 'heads'>('transactions');
+  const [defaultBankAccountId, setDefaultBankAccountId] = useState<string>(bankAccounts[0]?.id || '');
+  const [autoCreateAccounts, setAutoCreateAccounts] = useState(true);
   const [fileName, setFileName] = useState('');
   const [parsedTxns, setParsedTxns] = useState<ParsedTxnRow[]>([]);
   const [parsedAccounts, setParsedAccounts] = useState<ParsedAccountRow[]>([]);
@@ -180,25 +216,28 @@ export const BankExcelImportView: React.FC<BankExcelImportViewProps> = ({ onNavi
   const handleDownloadTemplate = () => {
     const wb = XLSX.utils.book_new();
     const firstAcc = bankAccounts[0]?.code || 'ACC-001';
-    const secondAcc = bankAccounts[1]?.code || 'ACC-002';
 
     const txnSheet = XLSX.utils.aoa_to_sheet([
-      ['Date', 'Type', 'Bank Account', 'To Account', 'Transaction Head', 'Amount', 'Payment Mode', 'Reference', 'Party', 'Narration'],
-      ['2026-04-15', 'Payment', firstAcc, '', 'Salaries and wages', 45000, 'NEFT', 'UTR998811', 'Plant Staff', 'April wages batch 1'],
-      ['2026-04-16', 'Receipt', firstAcc, '', 'Other income', 12500, 'NEFT', 'UTR998822', 'Duty Drawback', 'Drawback credit'],
-      ['2026-04-17', 'Transfer', firstAcc, secondAcc, '', 10000, 'Cash', 'ATM-001', '', 'Petty cash replenishment'],
+      ['Date', 'Bank Account', 'Expense Head', 'Narrations', 'Dr', 'Cr'],
+      ['01/01/25', firstAcc, 'ABC', '', '', 121200],
+      ['01/01/25', firstAcc, 'Bank Charges', '', 1048, ''],
+      ['01/01/25', firstAcc, 'XYZ', '', 13675, ''],
+      ['01/01/25', firstAcc, 'Construction', 'JJ Hardwares', 1105, ''],
+      ['01/01/25', firstAcc, 'Construction', 'Craft', 1430, ''],
+      ['01/01/25', firstAcc, 'GFM', 'Tyre', 121200, ''],
     ]);
+    txnSheet['!cols'] = [{ wch: 12 }, { wch: 16 }, { wch: 22 }, { wch: 26 }, { wch: 14 }, { wch: 14 }];
     XLSX.utils.book_append_sheet(wb, txnSheet, 'Transactions');
 
     const accSheet = XLSX.utils.aoa_to_sheet([
       ['Account Code', 'Account Name', 'Bank Name', 'Branch', 'Account Number', 'IFSC', 'Account Type', 'Currency', 'Opening Balance', 'Opening Balance Date', 'Overdraft Limit', 'Low Balance Threshold'],
-      ['ACC-NEW1', 'SBI Export Current', 'State Bank of India', 'Kochi Harbour', '309988776655', 'SBIN0001234', 'Current', 'INR', 500000, '2026-04-01', 100000, 50000],
+      ['ACC-001', 'Union bank Current A/c', 'Union Bank', 'Harbour', '336801010310722', 'UBIN0533688', 'Current', 'INR', 0, '2025-01-01', 0, 25000],
     ]);
     XLSX.utils.book_append_sheet(wb, accSheet, 'Bank Accounts');
 
     const headSheet = XLSX.utils.aoa_to_sheet([
       ['Head Code', 'Head Name', 'Group', 'Nature', 'Notes'],
-      ['HEAD-101', 'Cold Storage Maintenance', 'Operating Expenses', 'Payment', 'Compressor & chiller servicing'],
+      ['HEAD-001', 'Bank Charges', 'Bank Charges', 'Payment', 'Bank fees & charges'],
     ]);
     XLSX.utils.book_append_sheet(wb, headSheet, 'Transaction Heads');
 
@@ -229,12 +268,14 @@ export const BankExcelImportView: React.FC<BankExcelImportViewProps> = ({ onNavi
         (importType === 'heads' ? wb.SheetNames[0] : undefined);
 
       if (txnSheetName && (importType === 'transactions' || wb.SheetNames.length > 1)) {
-        const rawRows = XLSX.utils.sheet_to_json<Record<string, any>>(wb.Sheets[txnSheetName], { defval: '' });
-        const parsed: ParsedTxnRow[] = rawRows.map((r, idx) => {
+        const rawRows = sheetToObjectsSmart(wb.Sheets[txnSheetName]);
+        const parsed: ParsedTxnRow[] = rawRows
+          .filter((r) => String(getCol(r, ['date', 'txndate', 'valuedate']) ?? '').toLowerCase() !== 'total')
+          .map((r, idx) => {
           const date = parseExcelDate(getCol(r, ['date', 'txndate', 'valuedate']));
           const rawType = String(getCol(r, ['type', 'txntype']) ?? '').trim().toLowerCase();
-          const debit = parseNum(getCol(r, ['debit', 'moneyout', 'withdrawal', 'out']));
-          const credit = parseNum(getCol(r, ['credit', 'moneyin', 'deposit', 'in']));
+          const debit = parseNum(getCol(r, ['dr', 'debit', 'moneyout', 'withdrawal', 'out']));
+          const credit = parseNum(getCol(r, ['cr', 'credit', 'moneyin', 'deposit', 'in']));
           let amount = parseNum(getCol(r, ['amount', 'amt', 'value']));
           let type: BankTransactionType = 'Payment';
 
@@ -247,16 +288,21 @@ export const BankExcelImportView: React.FC<BankExcelImportViewProps> = ({ onNavi
             amount = type === 'Receipt' ? credit : debit || credit;
           }
 
-          const rawAcc = getCol(r, ['bankaccount', 'fromaccount', 'account', 'acc']);
-          const acc = accountMatcher(rawAcc);
+          const rawAcc = getCol(r, ['bankaccount', 'fromaccount', 'acc']);
+          const acc = rawAcc ? accountMatcher(rawAcc) : bankAccounts.find((a) => a.id === defaultBankAccountId);
           const rawToAcc = getCol(r, ['toaccount', 'receivingaccount']);
           const toAcc = accountMatcher(rawToAcc);
-          const rawHead = getCol(r, ['transactionhead', 'head', 'category']);
-          const head = headMatcher(rawHead);
+          const rawHead = String(getCol(r, ['expensehead', 'transactionhead', 'head', 'account', 'category']) ?? '').trim();
+          const head = rawHead ? headMatcher(rawHead) : undefined;
+          const matchedLedgerAcc = rawHead
+            ? ledgerAccounts.find(
+                (la) => la.name.toLowerCase() === rawHead.toLowerCase() || la.code.toLowerCase() === rawHead.toLowerCase()
+              )
+            : undefined;
           const paymentMode = normalizePaymentMode(getCol(r, ['paymentmode', 'mode']));
           const reference = String(getCol(r, ['reference', 'ref', 'utr', 'chequeno', 'voucherno']) ?? '').trim();
-          const rawParty = String(getCol(r, ['party', 'partyname', 'supplier', 'customer']) ?? '').trim();
-          const narration = String(getCol(r, ['narration', 'description', 'particulars', 'remarks', 'notes']) ?? '').trim() || `${type} import`;
+          const rawParty = String(getCol(r, ['party', 'partyname', 'supplier', 'customer']) ?? '').trim() || rawHead;
+          const narration = String(getCol(r, ['narrations', 'narration', 'description', 'particulars', 'remarks', 'notes']) ?? '').trim();
 
           const partyType: 'Supplier' | 'Customer' | 'Other' | undefined = rawParty ? 'Other' : undefined;
           const partyId: string | undefined = undefined;
@@ -269,16 +315,13 @@ export const BankExcelImportView: React.FC<BankExcelImportViewProps> = ({ onNavi
             issue = 'Invalid or missing Date';
           } else if (amount <= 0) {
             status = 'error';
-            issue = 'Amount must be > 0';
+            issue = 'Dr / Cr amount must be > 0';
           } else if (!acc) {
             status = 'error';
-            issue = `Unknown Bank Account "${rawAcc ?? ''}"`;
+            issue = rawAcc ? `Unknown Bank Account "${rawAcc}"` : 'Select a Default Bank Account above';
           } else if (type === 'Transfer' && (!toAcc || toAcc.id === acc.id)) {
             status = 'error';
             issue = `Transfer requires a valid distinct To Account`;
-          } else if (type !== 'Transfer' && !head) {
-            status = 'error';
-            issue = `Unknown Transaction Head "${rawHead ?? ''}"`;
           } else if (isDateLocked(date) && !permissions.isOwnerAdmin) {
             status = 'locked';
             issue = `Period ${date.slice(0, 7)} is locked`;
@@ -306,7 +349,8 @@ export const BankExcelImportView: React.FC<BankExcelImportViewProps> = ({ onNavi
             toAccountId: toAcc?.id,
             toAccountDisplay: toAcc ? `${toAcc.name} (${toAcc.code})` : rawToAcc ? String(rawToAcc) : undefined,
             headId: head?.id,
-            headDisplay: head ? head.name : rawHead ? String(rawHead) : undefined,
+            headDisplay: head ? head.name : rawHead || '—',
+            ledgerAccountId: matchedLedgerAcc?.id,
             amount,
             paymentMode,
             reference: reference || undefined,
@@ -399,6 +443,30 @@ export const BankExcelImportView: React.FC<BankExcelImportViewProps> = ({ onNavi
     const valid = parsedTxns.filter(
       (r) => r.status === 'ready' || (includeDuplicates && r.status === 'duplicate')
     );
+
+    // Auto-create missing Ledger Accounts if enabled
+    const createdAccMap = new Map<string, string>();
+    if (autoCreateAccounts) {
+      let nextIdx = ledgerAccounts.length + 1;
+      for (const r of valid) {
+        if (r.type !== 'Transfer' && !r.headId && !r.ledgerAccountId && r.partyName) {
+          const key = r.partyName.trim().toLowerCase();
+          if (!createdAccMap.has(key)) {
+            const created = saveLedgerAccount({
+              code: `LA-${String(nextIdx++).padStart(3, '0')}`,
+              name: r.partyName.trim(),
+              category: 'Other',
+              openingBalance: 0,
+              active: true,
+            });
+            if (created.success && created.account) {
+              createdAccMap.set(key, created.account.id);
+            }
+          }
+        }
+      }
+    }
+
     const res = bulkImportBankTransactions(
       valid.map((r) => ({
         date: r.date,
@@ -406,6 +474,8 @@ export const BankExcelImportView: React.FC<BankExcelImportViewProps> = ({ onNavi
         bankAccountId: r.bankAccountId,
         toAccountId: r.toAccountId,
         headId: r.headId,
+        ledgerAccountId:
+          r.ledgerAccountId || (r.partyName ? createdAccMap.get(r.partyName.trim().toLowerCase()) : undefined),
         amount: r.amount,
         paymentMode: r.paymentMode,
         reference: r.reference,
@@ -485,6 +555,19 @@ export const BankExcelImportView: React.FC<BankExcelImportViewProps> = ({ onNavi
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={defaultBankAccountId}
+            onChange={(e) => setDefaultBankAccountId(e.target.value)}
+            className="px-3 py-2 text-xs font-bold rounded-xl border border-slate-200 bg-white"
+            title="Default Bank Account (used when sheet has no Bank Account column)"
+          >
+            <option value="">Default Bank Account (for 5-col sheets)</option>
+            {bankAccounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name} ({a.code})
+              </option>
+            ))}
+          </select>
           <button
             onClick={handleDownloadTemplate}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
@@ -555,8 +638,16 @@ export const BankExcelImportView: React.FC<BankExcelImportViewProps> = ({ onNavi
       {importType === 'transactions' && (
         <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-white/90 shadow-xs overflow-hidden">
           <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/70">
-            <div className="flex items-center gap-4 text-xs">
+            <div className="flex flex-wrap items-center gap-4 text-xs">
               <span className="font-bold text-slate-700">Preview: {parsedTxns.length} row(s)</span>
+              <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={autoCreateAccounts}
+                  onChange={(e) => setAutoCreateAccounts(e.target.checked)}
+                />
+                Auto-create missing Accounts in Account Wise Ledger
+              </label>
               <label className="inline-flex items-center gap-1.5 font-semibold text-amber-800">
                 <input
                   type="checkbox"

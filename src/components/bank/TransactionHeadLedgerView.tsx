@@ -296,22 +296,19 @@ export const TransactionHeadLedgerView: React.FC = () => {
       <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-white/90 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
-            <thead className="bg-slate-50 text-slate-500 uppercase font-bold border-b border-slate-200">
+            <thead className="bg-slate-50 text-slate-600 uppercase font-bold border-b border-slate-200">
               <tr>
                 <th className="py-2.5 px-3 text-left">Date</th>
-                <th className="py-2.5 px-3 text-left">Bank Account</th>
-                <th className="py-2.5 px-3 text-left">Reference</th>
                 <th className="py-2.5 px-3 text-left">Account</th>
-                <th className="py-2.5 px-3 text-left">Narration</th>
-                <th className="py-2.5 px-3 text-right">Payment (Out ₹)</th>
-                <th className="py-2.5 px-3 text-right">Receipt (In ₹)</th>
-                <th className="py-2.5 px-3 text-right">Running Net (₹)</th>
+                <th className="py-2.5 px-3 text-left">Narrations</th>
+                <th className="py-2.5 px-3 text-right">Dr</th>
+                <th className="py-2.5 px-3 text-right">Cr</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {ledger.rows.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-slate-400">
+                  <td colSpan={5} className="py-8 text-center text-slate-400">
                     No transactions match the selected head / filters.
                   </td>
                 </tr>
@@ -323,34 +320,28 @@ export const TransactionHeadLedgerView: React.FC = () => {
                     className="cursor-pointer hover:bg-rose-50/40 transition"
                   >
                     <td className="py-2 px-3 whitespace-nowrap text-slate-600">{r.date}</td>
-                    <td className="py-2 px-3 font-semibold text-slate-800">{r.bankAccountName}</td>
-                    <td className="py-2 px-3 text-slate-700">{r.reference}</td>
-                    <td className="py-2 px-3 text-slate-600">{r.partyDisplay}</td>
-                    <td className="py-2 px-3 max-w-[220px] truncate text-slate-600">{r.narration}</td>
+                    <td className="py-2 px-3 font-semibold text-slate-800">
+                      {r.partyDisplay !== '—' ? r.partyDisplay : r.bankAccountName}
+                    </td>
+                    <td className="py-2 px-3 text-slate-600">{r.narration}</td>
                     <td className="py-2 px-3 text-right font-mono font-bold text-rose-700">
-                      {r.paymentAmount > 0 ? `₹${r.paymentAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—'}
+                      {r.paymentAmount > 0 ? r.paymentAmount.toLocaleString('en-IN') : ''}
                     </td>
                     <td className="py-2 px-3 text-right font-mono font-bold text-emerald-700">
-                      {r.receiptAmount > 0 ? `₹${r.receiptAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—'}
-                    </td>
-                    <td className="py-2 px-3 text-right font-mono font-bold text-slate-900">
-                      ₹{r.runningTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      {r.receiptAmount > 0 ? r.receiptAmount.toLocaleString('en-IN') : ''}
                     </td>
                   </tr>
                 ))
               )}
               <tr className="bg-slate-100/80 font-extrabold border-t-2 border-slate-300">
-                <td colSpan={5} className="py-2.5 px-3 text-slate-800">
-                  Totals ({ledger.rows.length} entries)
+                <td colSpan={3} className="py-2.5 px-3 text-slate-800">
+                  Total
                 </td>
                 <td className="py-2.5 px-3 text-right font-mono text-rose-700">
-                  ₹{ledger.totalPayments.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  {ledger.totalPayments.toLocaleString('en-IN')}
                 </td>
                 <td className="py-2.5 px-3 text-right font-mono text-emerald-700">
-                  ₹{ledger.totalReceipts.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                </td>
-                <td className="py-2.5 px-3 text-right font-mono text-slate-900">
-                  ₹{ledger.netMovement.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  {ledger.totalReceipts.toLocaleString('en-IN')}
                 </td>
               </tr>
             </tbody>
