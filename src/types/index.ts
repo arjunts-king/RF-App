@@ -133,8 +133,16 @@ export interface BankAccount {
   code: string;
   name: string;
   bank: string;
+  branch?: string;
+  accountNumber?: string;
+  ifsc?: string;
   accountType: 'Current' | 'Savings' | 'Cash Float';
+  bankAccountCategory?: 'Savings' | 'Current' | 'Overdraft' | 'Cash Credit' | 'Cash';
+  currency?: string;
+  overdraftLimit?: number;
   openingBalance: number;
+  openingBalanceDate?: string;
+  lowBalanceThreshold?: number;
   active: boolean;
 }
 
@@ -967,4 +975,228 @@ export interface PerformanceFilters {
   drawbackStatus: 'pending' | 'received' | 'all';
   rodtepStatus: 'pending' | 'received' | 'all';
   profitLoss: 'profit' | 'loss' | 'all';
+}
+
+// ============================================================================
+// BANK & TRANSACTIONS MODULE
+// ============================================================================
+
+export type TransactionHeadGroup =
+  | 'Operating Expenses'
+  | 'Staff'
+  | 'Taxes and Duties'
+  | 'Loans and Interest'
+  | 'Bank Charges'
+  | 'Owner Drawings and Capital'
+  | 'Supplier Payments'
+  | 'Sales Realization'
+  | 'Other Income'
+  | 'Other Expenses';
+
+export type TransactionHeadNature = 'Payment' | 'Receipt' | 'Both';
+
+export interface TransactionHead {
+  id: string;
+  code: string;
+  name: string;
+  group: TransactionHeadGroup;
+  nature: TransactionHeadNature;
+  active: boolean;
+  notes?: string;
+  isSystem?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export type BankTransactionType = 'Payment' | 'Receipt' | 'Transfer';
+
+export type BankPaymentMode =
+  | 'Cheque'
+  | 'NEFT'
+  | 'RTGS'
+  | 'IMPS'
+  | 'UPI'
+  | 'Card'
+  | 'Cash';
+
+export type ChequeStatus = 'Issued' | 'Cleared' | 'Post-Dated' | 'Bounced';
+
+export interface BankTransactionAttachment {
+  id: string;
+  name: string;
+  type: string;
+  size?: number;
+  dataUrl?: string;
+}
+
+export interface BankLedgerEntry {
+  id: string;
+  transactionId: string;
+  side: 'Debit' | 'Credit';
+  entityType: 'BankAccount' | 'TransactionHead';
+  refId: string; // BankAccount.id or TransactionHead.id
+  amount: number;
+}
+
+export interface BankTransaction {
+  id: string;
+  transactionNo: string; // Sequential: TXN-00001
+  date: string; // YYYY-MM-DD
+  financialYear: string;
+  type: BankTransactionType;
+  bankAccountId: string; // For Payment/Receipt: the account; For Transfer: From Account
+  toAccountId?: string; // For Transfer: To Account
+  headId?: string; // Required for Payment & Receipt; undefined for Transfer
+  amount: number; // Strictly > 0
+  paymentMode: BankPaymentMode;
+  reference?: string; // UTR, cheque no, or voucher no
+  partyType?: 'Supplier' | 'Customer' | 'Other';
+  partyId?: string;
+  partyName?: string;
+  narration: string;
+  linkedRecordType?: 'Purchase' | 'PurchasePayment' | 'SalesInvoice' | 'SalesRealization';
+  linkedRecordId?: string;
+  linkedRecordRef?: string;
+  sourceTag: 'manual' | 'from Purchase' | 'from Sales' | 'recurring';
+  isAutoPosted: boolean;
+  autoSourceKey?: string; // Deterministic key for idempotent sync
+  attachments?: BankTransactionAttachment[];
+  clearedDate?: string;
+  chequeDate?: string;
+  chequeStatus?: ChequeStatus;
+  reconciled: boolean;
+  reconciledAt?: string;
+  reconciledBy?: string;
+  reconciledStatementLineId?: string;
+  status: 'Active' | 'Void' | 'Draft';
+  voidReason?: string;
+  voidedBy?: string;
+  voidedAt?: string;
+  ledgerEntries: BankLedgerEntry[]; // Balanced double-entry lines
+  createdBy: string;
+  createdByRole?: UserRole;
+  createdAt: string;
+  updatedBy?: string;
+  updatedAt?: string;
+}
+
+export interface BankStatementLine {
+  id: string;
+  bankAccountId: string;
+  date: string;
+  description: string;
+  reference: string;
+  debit: number; // Money Out
+  credit: number; // Money In
+  balance?: number;
+  matchedTransactionId?: string;
+  status: 'Unmatched' | 'Matched';
+  importedAt: string;
+}
+
+export type RecurringFrequency = 'Weekly' | 'Monthly' | 'Quarterly' | 'Yearly';
+
+export interface RecurringTransactionTemplate {
+  id: string;
+  name: string;
+  type: 'Payment' | 'Receipt' | 'Transfer';
+  bankAccountId: string;
+  toAccountId?: string;
+  headId?: string;
+  amount: number;
+  paymentMode: BankPaymentMode;
+  partyType?: 'Supplier' | 'Customer' | 'Other';
+  partyId?: string;
+  partyName?: string;
+  narration: string;
+  frequency: RecurringFrequency;
+  nextDueDate: string;
+  lastGeneratedDate?: string;
+  active: boolean;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface BankAuditLog {
+  id: string;
+  timestamp: string;
+  userEmail: string;
+  userName: string;
+  userRole: UserRole;
+  action: 'CREATE' | 'EDIT' | 'VOID' | 'DELETE' | 'RECONCILE' | 'UNRECONCILE' | 'PERIOD_LOCK' | 'PERIOD_UNLOCK' | 'REBUILD' | 'SYNC';
+  entityType: 'BankAccount' | 'TransactionHead' | 'BankTransaction' | 'Reconciliation' | 'RecurringTemplate' | 'PeriodLock' | 'System';
+  entityId: string;
+  entityRef?: string;
+  summary: string;
+  reason?: string;
+  oldValues?: Record<string, any>;
+  newValues?: Record<string, any>;
+}
+
+export interface BankLedgerRow {
+  transaction: BankTransaction;
+  date: string;
+  reference: string;
+  headName: string;
+  headGroup?: string;
+  partyDisplay: string;
+  narration: string;
+  moneyOut: number;
+  moneyIn: number;
+  runningBalance: number;
+}
+
+export interface BankAccountLedgerResult {
+  account: BankAccount;
+  openingBalance: number;
+  rows: BankLedgerRow[];
+  totalOut: number;
+  totalIn: number;
+  closingBalance: number;
+}
+
+export interface HeadLedgerRow {
+  transaction: BankTransaction;
+  date: string;
+  bankAccountId: string;
+  bankAccountName: string;
+  reference: string;
+  partyDisplay: string;
+  narration: string;
+  paymentAmount: number;
+  receiptAmount: number;
+  netAmount: number; // Receipt - Payment
+  runningTotal: number;
+}
+
+export interface TransactionHeadLedgerResult {
+  head?: TransactionHead;
+  group?: TransactionHeadGroup;
+  rows: HeadLedgerRow[];
+  totalPayments: number;
+  totalReceipts: number;
+  netMovement: number; // totalReceipts - totalPayments
+  monthlySubtotals: { month: string; payments: number; receipts: number; net: number; count: number }[];
+  accountSubtotals: { bankAccountId: string; bankAccountName: string; payments: number; receipts: number; net: number; count: number }[];
+}
+
+export interface BankAlert {
+  id: string;
+  severity: 'critical' | 'warning' | 'info';
+  category: 'Low Balance' | 'Overdraft Used' | 'Uncleared Cheque' | 'Missing Party';
+  title: string;
+  detail: string;
+  bankAccountId?: string;
+  transactionId?: string;
+}
+
+export interface BankRebuildReport {
+  timestamp: string;
+  accountsChecked: number;
+  headsChecked: number;
+  transactionsChecked: number;
+  doubleEntryImbalances: number;
+  bankVsHeadVariance: number;
+  accountVariances: { accountId: string; accountName: string; displayedBalance: number; rebuiltBalance: number; variance: number }[];
+  matchedCleanly: boolean;
 }

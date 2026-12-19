@@ -70,6 +70,19 @@ const ExceptionReportView = lazy(() => import('./components/performance/Exceptio
 const PerformanceExcelImportView = lazy(() => import('./components/performance/PerformanceExcelImportView').then(m => ({ default: m.PerformanceExcelImportView })));
 const PerformanceAuditView = lazy(() => import('./components/performance/PerformanceAuditView').then(m => ({ default: m.PerformanceAuditView })));
 
+import { BankSidebar, BankNavTab } from './components/bank/BankSidebar';
+import { BankProvider } from './context/BankContext';
+const BankDashboard = lazy(() => import('./components/bank/BankDashboard').then(m => ({ default: m.BankDashboard })));
+const TransactionsRegisterView = lazy(() => import('./components/bank/TransactionsRegisterView').then(m => ({ default: m.TransactionsRegisterView })));
+const BankAccountLedgerView = lazy(() => import('./components/bank/BankAccountLedgerView').then(m => ({ default: m.BankAccountLedgerView })));
+const TransactionHeadLedgerView = lazy(() => import('./components/bank/TransactionHeadLedgerView').then(m => ({ default: m.TransactionHeadLedgerView })));
+const BankAccountsManager = lazy(() => import('./components/bank/BankAccountsManager').then(m => ({ default: m.BankAccountsManager })));
+const TransactionHeadsManager = lazy(() => import('./components/bank/TransactionHeadsManager').then(m => ({ default: m.TransactionHeadsManager })));
+const BankReconciliationView = lazy(() => import('./components/bank/BankReconciliationView').then(m => ({ default: m.BankReconciliationView })));
+const ChequeAndRecurringView = lazy(() => import('./components/bank/ChequeAndRecurringView').then(m => ({ default: m.ChequeAndRecurringView })));
+const CashFlowAndAlertsView = lazy(() => import('./components/bank/CashFlowAndAlertsView').then(m => ({ default: m.CashFlowAndAlertsView })));
+const BankAuditAndControlView = lazy(() => import('./components/bank/BankAuditAndControlView').then(m => ({ default: m.BankAuditAndControlView })));
+
 import {
   LayoutDashboard,
   PlusCircle,
@@ -98,6 +111,7 @@ const MainLayout: React.FC = () => {
   const [editingSalesInvoiceId, setEditingSalesInvoiceId] = useState<string | null>(null);
   const [inventoryTab, setInventoryTab] = useState<InventoryNavTab>('inv-dashboard');
   const [performanceTab, setPerformanceTab] = useState<PerformanceNavTab>('perf-dashboard');
+  const [bankTab, setBankTab] = useState<BankNavTab>('bank-dashboard');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const { permissions } = useAuth();
@@ -120,7 +134,7 @@ const MainLayout: React.FC = () => {
     setSalesTab(tab);
   };
 
-  const handleNavigateDirect = (module: 'purchase' | 'production' | 'sales' | 'inventory' | 'performance' | 'home', tab: string) => {
+  const handleNavigateDirect = (module: 'purchase' | 'production' | 'sales' | 'inventory' | 'performance' | 'bank' | 'home', tab: string) => {
     if (module === 'home') {
       setActiveModule('home');
       return;
@@ -136,6 +150,8 @@ const MainLayout: React.FC = () => {
       setInventoryTab(tab as InventoryNavTab);
     } else if (module === 'performance') {
       setPerformanceTab(tab as PerformanceNavTab);
+    } else if (module === 'bank') {
+      setBankTab(tab as BankNavTab);
     }
     setIsMobileMenuOpen(false);
   };
@@ -181,6 +197,8 @@ const MainLayout: React.FC = () => {
               <SalesSidebar activeTab={salesTab} onTabChange={handleSelectSalesTab} />
             ) : activeModule === 'inventory' ? (
               <InventorySidebar activeTab={inventoryTab} onTabChange={setInventoryTab} />
+            ) : activeModule === 'bank' ? (
+              <BankSidebar activeTab={bankTab} onTabChange={setBankTab} />
             ) : (
               <PerformanceSidebar activeTab={performanceTab} onTabChange={setPerformanceTab} />
             )}
@@ -205,6 +223,8 @@ const MainLayout: React.FC = () => {
                       ? 'Production Menu'
                       : activeModule === 'performance'
                       ? 'Performance Analysis'
+                      : activeModule === 'bank'
+                      ? 'Bank and Transactions'
                       : 'Commercial Export Menu'}
                   </span>
                 </div>
@@ -267,6 +287,14 @@ const MainLayout: React.FC = () => {
                 >
                   Perf
                 </button>
+                <button
+                  onClick={() => {
+                    setActiveModule('bank');
+                  }}
+                  className={`py-1.5 rounded-lg transition ${activeModule === 'bank' ? 'bg-rose-600 text-white' : 'text-ink-700 hover:bg-white'}`}
+                >
+                  Bank
+                </button>
 
               </div>
 
@@ -308,6 +336,14 @@ const MainLayout: React.FC = () => {
                     activeTab={performanceTab}
                     onTabChange={(tab) => {
                       setPerformanceTab(tab);
+                      setIsMobileMenuOpen(false);
+                    }}
+                  />
+                ) : activeModule === 'bank' ? (
+                  <BankSidebar
+                    activeTab={bankTab}
+                    onTabChange={(tab) => {
+                      setBankTab(tab);
                       setIsMobileMenuOpen(false);
                     }}
                   />
@@ -501,7 +537,7 @@ const MainLayout: React.FC = () => {
               {inventoryTab === 'period-close' && <PeriodCloseView />}
               {inventoryTab === 'audit-log' && <InventoryAuditView />}
             </>
-          ) : (
+          ) : activeModule === 'performance' ? (
             <>
               {performanceTab === 'perf-dashboard' && (
                 <PerformanceDashboard onNavigate={(tab) => setPerformanceTab(tab as PerformanceNavTab)} />
@@ -514,6 +550,21 @@ const MainLayout: React.FC = () => {
                 <PerformanceExcelImportView onNavigate={(tab) => setPerformanceTab(tab as PerformanceNavTab)} />
               )}
               {performanceTab === 'perf-audit' && <PerformanceAuditView />}
+            </>
+          ) : (
+            <>
+              {bankTab === 'bank-dashboard' && (
+                <BankDashboard onNavigateTab={(tab) => setBankTab(tab)} />
+              )}
+              {bankTab === 'bank-transactions' && <TransactionsRegisterView />}
+              {bankTab === 'bank-ledger' && <BankAccountLedgerView />}
+              {bankTab === 'head-ledger' && <TransactionHeadLedgerView />}
+              {bankTab === 'bank-accounts' && <BankAccountsManager />}
+              {bankTab === 'transaction-heads' && <TransactionHeadsManager />}
+              {bankTab === 'bank-reconciliation' && <BankReconciliationView />}
+              {bankTab === 'cheque-recurring' && <ChequeAndRecurringView />}
+              {bankTab === 'cashflow-alerts' && <CashFlowAndAlertsView />}
+              {bankTab === 'bank-audit' && <BankAuditAndControlView />}
             </>
           )}
           </Suspense>
@@ -712,7 +763,9 @@ const YearScopedProviders: React.FC = () => {
   return (
     <DataProvider key={activeFinancialYear} financialYear={activeFinancialYear}>
       <PerformanceProvider key={`perf-${activeFinancialYear}`} financialYear={activeFinancialYear}>
-        <MainLayout />
+        <BankProvider key={`bank-${activeFinancialYear}`}>
+          <MainLayout />
+        </BankProvider>
       </PerformanceProvider>
     </DataProvider>
   );

@@ -35,14 +35,14 @@ import {
 interface CommandPaletteProps {
   isOpen: boolean;
   onClose: () => void;
-  onNavigate: (module: 'purchase' | 'production' | 'sales' | 'home', tab: string) => void;
+  onNavigate: (module: 'purchase' | 'production' | 'sales' | 'inventory' | 'performance' | 'bank' | 'home', tab: string) => void;
 }
 
 interface PaletteItem {
   id: string;
   title: string;
   subtitle: string;
-  module: 'purchase' | 'production' | 'sales' | 'home';
+  module: 'purchase' | 'production' | 'sales' | 'inventory' | 'performance' | 'bank' | 'home';
   tab: string;
   icon: any;
   category: string;
@@ -303,6 +303,54 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       tab: 'settings',
       icon: Settings,
       category: 'Administration'
+    },
+
+    // Production Screens
+    {
+      id: 'bank-dash',
+      title: 'Bank & Transactions Dashboard',
+      subtitle: 'Treasury balances, inflows vs outflows, head spend & reconciliation',
+      module: 'bank',
+      tab: 'bank-dashboard',
+      icon: CreditCard,
+      category: 'Bank and Transactions'
+    },
+    {
+      id: 'bank-txns',
+      title: 'Bank Transactions & Day Book',
+      subtitle: 'Record Payment, Receipt & Transfer; inspect Vouchers',
+      module: 'bank',
+      tab: 'bank-transactions',
+      icon: Receipt,
+      category: 'Bank and Transactions'
+    },
+    {
+      id: 'bank-ledger',
+      title: 'Bank Account Ledger (Bank Book)',
+      subtitle: 'Running balance statement with Excel & PDF export',
+      module: 'bank',
+      tab: 'bank-ledger',
+      icon: BookOpen,
+      category: 'Bank and Transactions'
+    },
+    {
+      id: 'head-ledger',
+      title: 'Transaction Head Ledger',
+      subtitle: 'Head & group ledger with monthly/account subtotals',
+      module: 'bank',
+      tab: 'head-ledger',
+      icon: Layers,
+      category: 'Bank and Transactions'
+    },
+    {
+      id: 'bank-recon',
+      title: 'Bank Reconciliation (CSV Match)',
+      subtitle: 'Import bank statement CSV & reconcile transactions',
+      module: 'bank',
+      tab: 'bank-reconciliation',
+      icon: CheckCircle2,
+      category: 'Bank and Transactions',
+      permission: permissions.canReconcileBank
     },
 
     // Production Screens

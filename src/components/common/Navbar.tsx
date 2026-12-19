@@ -42,15 +42,17 @@ import {
   Fish,
   Sparkles,
   CreditCard,
-  Activity
+  Activity,
+  Landmark,
+  Repeat
 } from 'lucide-react';
 
-export type ActiveModuleType = 'home' | 'purchase' | 'production' | 'sales' | 'inventory' | 'performance';
+export type ActiveModuleType = 'home' | 'purchase' | 'production' | 'sales' | 'inventory' | 'performance' | 'bank';
 
 interface NavbarProps {
   activeModule: ActiveModuleType;
   onModuleChange: (module: ActiveModuleType) => void;
-  onNavigateTab: (module: 'purchase' | 'production' | 'sales' | 'inventory' | 'performance', tab: string) => void;
+  onNavigateTab: (module: 'purchase' | 'production' | 'sales' | 'inventory' | 'performance' | 'bank', tab: string) => void;
   onOpenMobileMenu?: () => void;
   onOpenCommandPalette: () => void;
 }
@@ -68,7 +70,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const { reduceTransparency, setReduceTransparency, reduceMotion, setReduceMotion, ambientGlow, setAmbientGlow } = useLiquidGlass();
   const [showProfile, setShowProfile] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
-  const [activeMegaMenu, setActiveMegaMenu] = useState<'purchase' | 'production' | 'sales' | 'inventory' | 'performance' | null>(null);
+  const [activeMegaMenu, setActiveMegaMenu] = useState<'purchase' | 'production' | 'sales' | 'inventory' | 'performance' | 'bank' | null>(null);
 
   const megaMenuRef = useRef<HTMLDivElement>(null);
 
@@ -272,7 +274,40 @@ export const Navbar: React.FC<NavbarProps> = ({
     }
   ];
 
-  const handleMenuSelect = (module: 'purchase' | 'production' | 'sales' | 'inventory' | 'performance', tabId: string) => {
+  const bankGroups = [
+    {
+      title: 'TREASURY & DAY BOOK',
+      items: [
+        { id: 'bank-dashboard', label: 'Bank & Cash Dashboard', icon: BarChart3, desc: 'Balances, inflows vs outflows & head spend' },
+        { id: 'bank-transactions', label: 'Transactions & Day Book', icon: Receipt, desc: 'Payment, Receipt & Transfer register' }
+      ]
+    },
+    {
+      title: 'LEDGERS & STATEMENTS',
+      items: [
+        { id: 'bank-ledger', label: 'Bank Account Ledger', icon: BookOpen, desc: 'Bank book, running balance & A4/Excel statements' },
+        { id: 'head-ledger', label: 'Transaction Head Ledger', icon: Layers, desc: 'Head & group ledgers with tie-out check' }
+      ]
+    },
+    {
+      title: 'RECONCILIATION & CONTROLS',
+      items: [
+        { id: 'bank-reconciliation', label: 'Bank Reconciliation', icon: CheckCircle2, desc: 'CSV statement import & auto-matching', show: permissions.canReconcileBank },
+        { id: 'cheque-recurring', label: 'Cheques & Recurring', icon: Repeat, desc: 'Cheque register & recurring draft schedules' },
+        { id: 'cashflow-alerts', label: 'Cash Flow & Alerts', icon: TrendingUp, desc: 'Group cash flow & low balance / OD alerts' }
+      ]
+    },
+    {
+      title: 'MASTERS & AUDIT',
+      items: [
+        { id: 'bank-accounts', label: 'Bank & Cash Accounts', icon: CreditCard, desc: 'Shared with Purchase module accounts', show: permissions.canManageBankAccounts || permissions.isViewer },
+        { id: 'transaction-heads', label: 'Transaction Heads', icon: Database, desc: 'Chart of heads & groups', show: permissions.canManageTransactionHeads || permissions.isViewer },
+        { id: 'bank-audit', label: 'Audit, Period Lock & Rebuild', icon: ShieldAlert, desc: 'Audit log, period locks & rebuild verify', show: permissions.canViewBankAuditLog || permissions.canPeriodClose }
+      ]
+    }
+  ];
+
+  const handleMenuSelect = (module: 'purchase' | 'production' | 'sales' | 'inventory' | 'performance' | 'bank', tabId: string) => {
     setActiveMegaMenu(null);
     onNavigateTab(module, tabId);
   };
@@ -467,6 +502,25 @@ export const Navbar: React.FC<NavbarProps> = ({
               </button>
             </div>
 
+            {/* Bank and Transactions Pill with Dropdown indicator */}
+            <div className="relative">
+              <button
+                onClick={() => {
+                  onModuleChange('bank');
+                  setActiveMegaMenu(activeMegaMenu === 'bank' ? null : 'bank');
+                }}
+                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full transition-all ${
+                  activeModule === 'bank'
+                    ? 'bg-rose-600 text-white shadow-2xs font-bold'
+                    : 'text-ink-700 hover:text-rose-700 hover:bg-white/80'
+                }`}
+              >
+                <Landmark className="w-3.5 h-3.5" />
+                <span>Bank and Transactions</span>
+                <ChevronDown className={`w-3 h-3 transition-transform ${activeMegaMenu === 'bank' ? 'rotate-180' : ''}`} />
+              </button>
+            </div>
+
             {/* GROUPED MEGA-MENU POPOVER FOR ACTIVE MODULE */}
             {activeMegaMenu && (
               <div className="absolute left-0 top-full mt-2 w-[720px] glass-surface-thick rounded-2xl border border-white/90 p-6 z-50 animate-liquid-pop text-left">
@@ -496,6 +550,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                     ? salesGroups
                     : activeMegaMenu === 'inventory'
                     ? inventoryGroups
+                    : activeMegaMenu === 'bank'
+                    ? bankGroups
                     : performanceGroups
                   ).map((grp) => {
                     const visibleItems = grp.items.filter((i) => i.show === undefined || i.show);

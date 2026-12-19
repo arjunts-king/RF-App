@@ -36,6 +36,17 @@ interface AuthContextType {
     canViewPerformanceLedger: boolean;
     canEnterPerformanceData: boolean;
     canDeletePerformanceData: boolean;
+    // Bank & Transactions module permissions
+    canViewBankModule: boolean;
+    canManageBankAccounts: boolean;
+    canManageTransactionHeads: boolean;
+    canCreateEditBankTransactions: boolean;
+    canVoidBankTransactions: boolean;
+    canDeleteBankTransactions: boolean;
+    canReconcileBank: boolean;
+    canViewBankAuditLog: boolean;
+    canRebuildBankLedger: boolean;
+    canManageRecurringTransactions: boolean;
   };
 }
 
@@ -253,7 +264,18 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     canViewPerformanceExpenses: currentUser.role === 'admin' || currentUser.role === 'master_accountant',
     canViewPerformanceLedger: currentUser.role !== 'junior_accountant',
     canEnterPerformanceData: currentUser.role === 'admin' || currentUser.role === 'master_accountant',
-    canDeletePerformanceData: currentUser.role === 'admin'
+    canDeletePerformanceData: currentUser.role === 'admin',
+    // Bank & Transactions module permissions
+    canViewBankModule: true, // All 4 roles can view; Viewer is read-only
+    canManageBankAccounts: currentUser.role === 'admin' || currentUser.role === 'master_accountant',
+    canManageTransactionHeads: currentUser.role === 'admin' || currentUser.role === 'master_accountant',
+    canCreateEditBankTransactions: currentUser.role === 'admin' || currentUser.role === 'master_accountant' || currentUser.role === 'junior_accountant',
+    canVoidBankTransactions: currentUser.role === 'admin' || currentUser.role === 'master_accountant',
+    canDeleteBankTransactions: currentUser.role === 'admin', // Owner/Admin only
+    canReconcileBank: currentUser.role === 'admin' || currentUser.role === 'master_accountant',
+    canViewBankAuditLog: currentUser.role === 'admin', // Owner/Admin only
+    canRebuildBankLedger: currentUser.role === 'admin', // Owner/Admin only
+    canManageRecurringTransactions: currentUser.role === 'admin' || currentUser.role === 'master_accountant'
   };
 
   return (
