@@ -94,7 +94,7 @@ export function exportBankAccountLedgerExcel(
     const rows: any[][] = [
       ['Total', '', '', l.totalOut, l.totalIn],
       [`${l.account.name} ${l.account.accountNumber || l.account.code}`],
-      ['Date', 'Expense Head', 'Narrations', 'Dr', 'Cr'],
+      ['Date', 'Transaction Head Account', 'Account', 'Dr', 'Cr'],
     ];
 
     for (const r of l.rows) {
@@ -156,7 +156,7 @@ export function printBankAccountLedgerPDF(
         <table>
           <thead>
             <tr>
-              <th>Date</th><th>Expense Head</th><th>Narrations</th><th class="num">Dr</th><th class="num">Cr</th>
+              <th>Date</th><th>Transaction Head Account</th><th>Account</th><th class="num">Dr</th><th class="num">Cr</th>
             </tr>
           </thead>
           <tbody>
@@ -184,14 +184,14 @@ export function exportTransactionHeadLedgerExcel(
   const rows: any[][] = [
     ['Total', '', '', ledger.totalPayments, ledger.totalReceipts],
     [`${title} (${periodLabel})`],
-    ['Date', 'Account', 'Narrations', 'Dr', 'Cr'],
+    ['Date', 'Bank Account', 'Account', 'Dr', 'Cr'],
   ];
 
   for (const r of ledger.rows) {
     rows.push([
       r.date,
-      r.partyDisplay !== '—' ? r.partyDisplay : r.bankAccountName,
-      r.narration,
+      r.bankAccountName,
+      r.partyDisplay !== '—' ? r.partyDisplay : r.narration,
       r.paymentAmount || '',
       r.receiptAmount || '',
     ]);
@@ -227,8 +227,8 @@ export function printTransactionHeadLedgerPDF(
       (r) => `
     <tr>
       <td>${r.date}</td>
-      <td>${r.partyDisplay !== '—' ? r.partyDisplay : r.bankAccountName}</td>
-      <td>${r.narration}</td>
+      <td>${r.bankAccountName}</td>
+      <td>${r.partyDisplay !== '—' ? r.partyDisplay : r.narration}</td>
       <td class="num out">${r.paymentAmount > 0 ? r.paymentAmount.toLocaleString('en-IN') : ''}</td>
       <td class="num in">${r.receiptAmount > 0 ? r.receiptAmount.toLocaleString('en-IN') : ''}</td>
     </tr>`
@@ -240,7 +240,7 @@ export function printTransactionHeadLedgerPDF(
     <table>
       <thead>
         <tr>
-          <th>Date</th><th>Account</th><th>Narrations</th><th class="num">Dr</th><th class="num">Cr</th>
+          <th>Date</th><th>Bank Account</th><th>Account</th><th class="num">Dr</th><th class="num">Cr</th>
         </tr>
       </thead>
       <tbody>
@@ -369,7 +369,7 @@ export function exportAccountWiseLedgerExcel(
     const rows: any[][] = [
       ['Total', '', '', l.totalDebit, l.totalCredit],
       [`${l.account.name} (${l.account.code}) — ${l.account.category}`],
-      ['Date', 'Bank Account', 'Narrations', 'Dr', 'Cr'],
+      ['Date', 'Bank Account', 'Account', 'Dr', 'Cr'],
     ];
 
     for (const r of l.rows) {
@@ -417,7 +417,7 @@ export function printAccountWiseLedgerPDF(
         <table>
           <thead>
             <tr>
-              <th>Date</th><th>Bank Account</th><th>Narrations</th><th class="num">Dr</th><th class="num">Cr</th>
+              <th>Date</th><th>Bank Account</th><th>Account</th><th class="num">Dr</th><th class="num">Cr</th>
             </tr>
           </thead>
           <tbody>

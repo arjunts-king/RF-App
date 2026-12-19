@@ -218,7 +218,7 @@ export const BankExcelImportView: React.FC<BankExcelImportViewProps> = ({ onNavi
     const firstAcc = bankAccounts[0]?.code || 'ACC-001';
 
     const txnSheet = XLSX.utils.aoa_to_sheet([
-      ['Date', 'Bank Account', 'Expense Head', 'Narrations', 'Dr', 'Cr'],
+      ['Date', 'Bank Account', 'Transaction Head Account', 'Account', 'Dr', 'Cr'],
       ['01/01/25', firstAcc, 'ABC', '', '', 121200],
       ['01/01/25', firstAcc, 'Bank Charges', '', 1048, ''],
       ['01/01/25', firstAcc, 'XYZ', '', 13675, ''],
@@ -226,7 +226,7 @@ export const BankExcelImportView: React.FC<BankExcelImportViewProps> = ({ onNavi
       ['01/01/25', firstAcc, 'Construction', 'Craft', 1430, ''],
       ['01/01/25', firstAcc, 'GFM', 'Tyre', 121200, ''],
     ]);
-    txnSheet['!cols'] = [{ wch: 12 }, { wch: 16 }, { wch: 22 }, { wch: 26 }, { wch: 14 }, { wch: 14 }];
+    txnSheet['!cols'] = [{ wch: 12 }, { wch: 16 }, { wch: 26 }, { wch: 24 }, { wch: 14 }, { wch: 14 }];
     XLSX.utils.book_append_sheet(wb, txnSheet, 'Transactions');
 
     const accSheet = XLSX.utils.aoa_to_sheet([
@@ -292,17 +292,23 @@ export const BankExcelImportView: React.FC<BankExcelImportViewProps> = ({ onNavi
           const acc = rawAcc ? accountMatcher(rawAcc) : bankAccounts.find((a) => a.id === defaultBankAccountId);
           const rawToAcc = getCol(r, ['toaccount', 'receivingaccount']);
           const toAcc = accountMatcher(rawToAcc);
-          const rawHead = String(getCol(r, ['expensehead', 'transactionhead', 'head', 'account', 'category']) ?? '').trim();
+          const rawHead = String(
+            getCol(r, ['transactionheadaccount', 'expensehead', 'transactionhead', 'head', 'category']) ?? ''
+          ).trim();
           const head = rawHead ? headMatcher(rawHead) : undefined;
-          const matchedLedgerAcc = rawHead
+          const rawAccountCol = String(
+            getCol(r, ['account', 'narrations', 'narration', 'party', 'partyname', 'description', 'particulars']) ?? ''
+          ).trim();
+          const accountKey = rawAccountCol || rawHead;
+          const matchedLedgerAcc = accountKey
             ? ledgerAccounts.find(
-                (la) => la.name.toLowerCase() === rawHead.toLowerCase() || la.code.toLowerCase() === rawHead.toLowerCase()
+                (la) => la.name.toLowerCase() === accountKey.toLowerCase() || la.code.toLowerCase() === accountKey.toLowerCase()
               )
             : undefined;
           const paymentMode = normalizePaymentMode(getCol(r, ['paymentmode', 'mode']));
           const reference = String(getCol(r, ['reference', 'ref', 'utr', 'chequeno', 'voucherno']) ?? '').trim();
-          const rawParty = String(getCol(r, ['party', 'partyname', 'supplier', 'customer']) ?? '').trim() || rawHead;
-          const narration = String(getCol(r, ['narrations', 'narration', 'description', 'particulars', 'remarks', 'notes']) ?? '').trim();
+          const rawParty = accountKey;
+          const narration = rawAccountCol;
 
           const partyType: 'Supplier' | 'Customer' | 'Other' | undefined = rawParty ? 'Other' : undefined;
           const partyId: string | undefined = undefined;

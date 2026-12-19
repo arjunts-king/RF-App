@@ -299,8 +299,8 @@ export const TransactionHeadLedgerView: React.FC = () => {
             <thead className="bg-slate-50 text-slate-600 uppercase font-bold border-b border-slate-200">
               <tr>
                 <th className="py-2.5 px-3 text-left">Date</th>
+                <th className="py-2.5 px-3 text-left">Bank Account</th>
                 <th className="py-2.5 px-3 text-left">Account</th>
-                <th className="py-2.5 px-3 text-left">Narrations</th>
                 <th className="py-2.5 px-3 text-right">Dr</th>
                 <th className="py-2.5 px-3 text-right">Cr</th>
               </tr>
@@ -320,10 +320,10 @@ export const TransactionHeadLedgerView: React.FC = () => {
                     className="cursor-pointer hover:bg-rose-50/40 transition"
                   >
                     <td className="py-2 px-3 whitespace-nowrap text-slate-600">{r.date}</td>
-                    <td className="py-2 px-3 font-semibold text-slate-800">
-                      {r.partyDisplay !== '—' ? r.partyDisplay : r.bankAccountName}
+                    <td className="py-2 px-3 font-semibold text-slate-800">{r.bankAccountName}</td>
+                    <td className="py-2 px-3 text-slate-600">
+                      {r.partyDisplay !== '—' ? r.partyDisplay : r.narration}
                     </td>
-                    <td className="py-2 px-3 text-slate-600">{r.narration}</td>
                     <td className="py-2 px-3 text-right font-mono font-bold text-rose-700">
                       {r.paymentAmount > 0 ? r.paymentAmount.toLocaleString('en-IN') : ''}
                     </td>

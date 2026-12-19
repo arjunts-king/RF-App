@@ -287,7 +287,7 @@ export const AccountWiseLedgerView: React.FC = () => {
                   <tr>
                     <th className="py-2.5 px-3 text-left">Date</th>
                     <th className="py-2.5 px-3 text-left">Bank Account</th>
-                    <th className="py-2.5 px-3 text-left">Narrations</th>
+                    <th className="py-2.5 px-3 text-left">Account</th>
                     <th className="py-2.5 px-3 text-right">Dr</th>
                     <th className="py-2.5 px-3 text-right">Cr</th>
                   </tr>

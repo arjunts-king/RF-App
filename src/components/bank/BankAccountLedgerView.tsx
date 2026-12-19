@@ -215,8 +215,8 @@ export const BankAccountLedgerView: React.FC = () => {
                 <thead className="bg-slate-50 text-slate-600 uppercase font-bold border-b border-slate-200">
                   <tr>
                     <th className="py-2.5 px-3 text-left">Date</th>
-                    <th className="py-2.5 px-3 text-left">Expense Head</th>
-                    <th className="py-2.5 px-3 text-left">Narrations</th>
+                    <th className="py-2.5 px-3 text-left">Transaction Head Account</th>
+                    <th className="py-2.5 px-3 text-left">Account</th>
                     <th className="py-2.5 px-3 text-right">Dr</th>
                     <th className="py-2.5 px-3 text-right">Cr</th>
                   </tr>
