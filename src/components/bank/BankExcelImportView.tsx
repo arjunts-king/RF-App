@@ -349,16 +349,13 @@ export const BankExcelImportView: React.FC<BankExcelImportViewProps> = ({ onNavi
           } else if (amount <= 0) {
             status = 'error';
             issue = 'Dr / Cr amount must be > 0';
-          } else if (!acc) {
+          } else if (type === 'Transfer' && (!acc || !toAcc || toAcc.id === acc.id)) {
             status = 'error';
-            issue = rawAcc ? `Unknown Bank Account "${rawAcc}"` : 'Select a Default Bank Account above';
-          } else if (type === 'Transfer' && (!toAcc || toAcc.id === acc.id)) {
-            status = 'error';
-            issue = `Transfer requires a valid distinct To Account`;
+            issue = `Transfer requires valid distinct From and To Accounts`;
           } else if (isDateLocked(date) && !permissions.isOwnerAdmin) {
             status = 'locked';
             issue = `Period ${date.slice(0, 7)} is locked`;
-          } else {
+          } else if (acc) {
             const dup = bankTransactions.find(
               (t) =>
                 t.status === 'Active' &&

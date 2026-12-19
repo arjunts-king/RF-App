@@ -1153,7 +1153,7 @@ const LEGACY_STARTER_HEAD_IDS = new Set([
     setBankTransactions((prev) => {
       const next = [...prev];
       for (const row of rows) {
-        if (!row.amount || row.amount <= 0 || !row.bankAccountId || !row.date) {
+        if (!row.amount || row.amount <= 0 || !row.date) {
           skipped += 1;
           continue;
         }

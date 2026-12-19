@@ -307,8 +307,8 @@ export function generateTransactionHeadLedger(
   const accSubMap = new Map<string, { bankAccountId: string; bankAccountName: string; payments: number; receipts: number; net: number; count: number }>();
 
   for (const t of matchingTxns) {
-    const acc = accountsMap.get(t.bankAccountId);
-    const bankAccountName = acc ? acc.name : t.bankAccountId;
+    const acc = t.bankAccountId ? accountsMap.get(t.bankAccountId) : undefined;
+    const bankAccountName = acc ? acc.name : t.bankAccountId || '';
     const h = t.headId ? headsMap.get(t.headId) : undefined;
     const headName = h ? h.name : t.headName || '';
     const paymentAmount = t.type === 'Payment' ? Number(t.amount) : 0;
@@ -800,7 +800,7 @@ export function generateAccountWiseLedger(
       continue;
     }
 
-    const bankAcc = accountsMap.get(t.bankAccountId);
+    const bankAcc = t.bankAccountId ? accountsMap.get(t.bankAccountId) : undefined;
     const head = t.headId ? headsMap.get(t.headId) : undefined;
     totalDebit = Number((totalDebit + debitAmount).toFixed(2));
     totalCredit = Number((totalCredit + creditAmount).toFixed(2));
@@ -810,7 +810,7 @@ export function generateAccountWiseLedger(
     rows.push({
       transaction: t,
       date: t.date,
-      bankAccountName: bankAcc ? bankAcc.name : t.bankAccountId,
+      bankAccountName: bankAcc ? bankAcc.name : t.bankAccountId || '',
       headName: head ? head.name : t.headName || '',
       reference: t.reference || t.transactionNo,
       narration: t.narration,
