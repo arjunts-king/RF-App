@@ -322,7 +322,7 @@ export const TransactionHeadLedgerView: React.FC = () => {
                     <td className="py-2 px-3 whitespace-nowrap text-slate-600">{r.date}</td>
                     <td className="py-2 px-3 font-semibold text-slate-800">{r.bankAccountName}</td>
                     <td className="py-2 px-3 text-slate-600">
-                      {r.partyDisplay !== '—' ? r.partyDisplay : r.narration}
+                      {r.partyDisplay || r.narration || ''}
                     </td>
                     <td className="py-2 px-3 text-right font-mono font-bold text-rose-700">
                       {r.paymentAmount > 0 ? r.paymentAmount.toLocaleString('en-IN') : ''}

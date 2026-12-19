@@ -230,12 +230,8 @@ export const BankAccountLedgerView: React.FC = () => {
                     </tr>
                   ) : (
                     l.rows.map((r) => {
-                      const headOrAccount =
-                        r.transaction.headId || r.transaction.type === 'Transfer'
-                          ? r.headName
-                          : r.partyDisplay !== '—'
-                          ? r.partyDisplay
-                          : r.headName;
+                      const txHeadDisplay = r.headName || '';
+                      const accountDisplay = r.partyDisplay || r.narration || '';
                       return (
                         <tr
                           key={r.transaction.id}
@@ -243,8 +239,8 @@ export const BankAccountLedgerView: React.FC = () => {
                           className="cursor-pointer hover:bg-rose-50/40 transition"
                         >
                           <td className="py-2 px-3 whitespace-nowrap text-slate-600">{r.date}</td>
-                          <td className="py-2 px-3 font-semibold text-slate-800">{headOrAccount}</td>
-                          <td className="py-2 px-3 text-slate-600">{r.narration}</td>
+                          <td className="py-2 px-3 font-semibold text-slate-800">{txHeadDisplay}</td>
+                          <td className="py-2 px-3 text-slate-600">{accountDisplay}</td>
                           <td className="py-2 px-3 text-right font-mono font-bold text-rose-700">
                             {r.moneyOut > 0 ? r.moneyOut.toLocaleString('en-IN') : ''}
                           </td>

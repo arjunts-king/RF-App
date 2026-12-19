@@ -308,7 +308,7 @@ export const AccountWiseLedgerView: React.FC = () => {
                       >
                         <td className="py-2 px-3 whitespace-nowrap text-slate-600">{r.date}</td>
                         <td className="py-2 px-3 font-semibold text-slate-800">{r.bankAccountName}</td>
-                        <td className="py-2 px-3 text-slate-600">{r.narration}</td>
+                        <td className="py-2 px-3 text-slate-600">{r.transaction.partyName || r.narration || ''}</td>
                         <td className="py-2 px-3 text-right font-mono font-bold text-rose-700">
                           {r.debitAmount > 0 ? r.debitAmount.toLocaleString('en-IN') : ''}
                         </td>

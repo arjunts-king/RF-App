@@ -98,16 +98,10 @@ export function exportBankAccountLedgerExcel(
     ];
 
     for (const r of l.rows) {
-      const headOrAccount =
-        r.transaction.headId || r.transaction.type === 'Transfer'
-          ? r.headName
-          : r.partyDisplay !== '—'
-          ? r.partyDisplay
-          : r.headName;
       rows.push([
         r.date,
-        headOrAccount,
-        r.narration,
+        r.headName || '',
+        r.partyDisplay || r.narration || '',
         r.moneyOut || '',
         r.moneyIn || '',
       ]);
@@ -132,17 +126,11 @@ export function printBankAccountLedgerPDF(
     .map((l) => {
       const rowsHtml = l.rows
         .map((r) => {
-          const headOrAccount =
-            r.transaction.headId || r.transaction.type === 'Transfer'
-              ? r.headName
-              : r.partyDisplay !== '—'
-              ? r.partyDisplay
-              : r.headName;
           return `
         <tr>
           <td>${r.date}</td>
-          <td>${headOrAccount}</td>
-          <td>${r.narration}</td>
+          <td>${r.headName || ''}</td>
+          <td>${r.partyDisplay || r.narration || ''}</td>
           <td class="num out">${r.moneyOut > 0 ? r.moneyOut.toLocaleString('en-IN') : ''}</td>
           <td class="num in">${r.moneyIn > 0 ? r.moneyIn.toLocaleString('en-IN') : ''}</td>
         </tr>`;
@@ -191,7 +179,7 @@ export function exportTransactionHeadLedgerExcel(
     rows.push([
       r.date,
       r.bankAccountName,
-      r.partyDisplay !== '—' ? r.partyDisplay : r.narration,
+      r.partyDisplay || r.narration || '',
       r.paymentAmount || '',
       r.receiptAmount || '',
     ]);
@@ -228,7 +216,7 @@ export function printTransactionHeadLedgerPDF(
     <tr>
       <td>${r.date}</td>
       <td>${r.bankAccountName}</td>
-      <td>${r.partyDisplay !== '—' ? r.partyDisplay : r.narration}</td>
+      <td>${r.partyDisplay || r.narration || ''}</td>
       <td class="num out">${r.paymentAmount > 0 ? r.paymentAmount.toLocaleString('en-IN') : ''}</td>
       <td class="num in">${r.receiptAmount > 0 ? r.receiptAmount.toLocaleString('en-IN') : ''}</td>
     </tr>`

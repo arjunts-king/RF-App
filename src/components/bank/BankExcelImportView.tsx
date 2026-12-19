@@ -307,7 +307,7 @@ export const BankExcelImportView: React.FC<BankExcelImportViewProps> = ({ onNavi
             : undefined;
           const paymentMode = normalizePaymentMode(getCol(r, ['paymentmode', 'mode']));
           const reference = String(getCol(r, ['reference', 'ref', 'utr', 'chequeno', 'voucherno']) ?? '').trim();
-          const rawParty = accountKey;
+          const rawParty = rawAccountCol;
           const narration = rawAccountCol;
 
           const partyType: 'Supplier' | 'Customer' | 'Other' | undefined = rawParty ? 'Other' : undefined;
@@ -351,11 +351,11 @@ export const BankExcelImportView: React.FC<BankExcelImportViewProps> = ({ onNavi
             date,
             type,
             bankAccountId: acc?.id || '',
-            bankAccountDisplay: acc ? `${acc.name} (${acc.code})` : String(rawAcc ?? '—'),
+            bankAccountDisplay: acc ? `${acc.name} (${acc.code})` : rawAcc ? String(rawAcc) : '',
             toAccountId: toAcc?.id,
             toAccountDisplay: toAcc ? `${toAcc.name} (${toAcc.code})` : rawToAcc ? String(rawToAcc) : undefined,
             headId: head?.id,
-            headDisplay: head ? head.name : rawHead || '—',
+            headDisplay: head ? head.name : rawHead || '',
             ledgerAccountId: matchedLedgerAcc?.id,
             amount,
             paymentMode,
@@ -675,24 +675,23 @@ export const BankExcelImportView: React.FC<BankExcelImportViewProps> = ({ onNavi
 
           <div className="overflow-x-auto max-h-[460px]">
             <table className="w-full text-xs">
-              <thead className="bg-slate-50 text-slate-500 uppercase font-bold border-b border-slate-200 sticky top-0">
+              <thead className="bg-slate-50 text-slate-600 uppercase font-bold border-b border-slate-200 sticky top-0">
                 <tr>
                   <th className="py-2.5 px-3 text-left">Row</th>
                   <th className="py-2.5 px-3 text-left">Status</th>
                   <th className="py-2.5 px-3 text-left">Date</th>
-                  <th className="py-2.5 px-3 text-left">Type</th>
                   <th className="py-2.5 px-3 text-left">Bank Account</th>
-                  <th className="py-2.5 px-3 text-left">Head / To Account</th>
-                  <th className="py-2.5 px-3 text-left">Mode & Ref</th>
-                  <th className="py-2.5 px-3 text-right">Amount (₹)</th>
-                  <th className="py-2.5 px-3 text-left">Issue / Note</th>
+                  <th className="py-2.5 px-3 text-left">Transaction Head Account</th>
+                  <th className="py-2.5 px-3 text-left">Account</th>
+                  <th className="py-2.5 px-3 text-right">Dr</th>
+                  <th className="py-2.5 px-3 text-right">Cr</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {parsedTxns.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-10 text-center text-slate-400">
-                      Upload an Excel (.xlsx) or CSV file to preview and validate transactions before importing.
+                    <td colSpan={8} className="py-10 text-center text-slate-400">
+                      Upload an Excel (.xlsx) or CSV file matching the template (Date, Bank Account, Transaction Head Account, Account, Dr, Cr) to preview before importing.
                     </td>
                   </tr>
                 ) : (
@@ -705,27 +704,27 @@ export const BankExcelImportView: React.FC<BankExcelImportViewProps> = ({ onNavi
                             <CheckCircle2 className="w-3.5 h-3.5" /> Ready
                           </span>
                         ) : r.status === 'duplicate' ? (
-                          <span className="inline-flex items-center gap-1 text-amber-700 font-bold">
-                            <AlertTriangle className="w-3.5 h-3.5" /> Duplicate
+                          <span className="inline-flex items-center gap-1 text-amber-700 font-bold" title={r.issue}>
+                            <AlertTriangle className="w-3.5 h-3.5" /> {r.issue || 'Duplicate'}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-rose-700 font-bold">
-                            <XCircle className="w-3.5 h-3.5" /> {r.status === 'locked' ? 'Locked' : 'Error'}
+                          <span className="inline-flex items-center gap-1 text-rose-700 font-bold" title={r.issue}>
+                            <XCircle className="w-3.5 h-3.5" /> {r.issue || (r.status === 'locked' ? 'Locked' : 'Error')}
                           </span>
                         )}
                       </td>
-                      <td className="py-2 px-3 whitespace-nowrap">{r.date || '—'}</td>
-                      <td className="py-2 px-3 font-bold">{r.type}</td>
+                      <td className="py-2 px-3 whitespace-nowrap">{r.date || ''}</td>
                       <td className="py-2 px-3">{r.bankAccountDisplay}</td>
-                      <td className="py-2 px-3">{r.type === 'Transfer' ? `→ ${r.toAccountDisplay || '—'}` : r.headDisplay || '—'}</td>
-                      <td className="py-2 px-3">
-                        {r.paymentMode}
-                        {r.reference ? ` · ${r.reference}` : ''}
+                      <td className="py-2 px-3 font-semibold text-slate-800">
+                        {r.type === 'Transfer' ? (r.toAccountDisplay ? `Transfer → ${r.toAccountDisplay}` : '') : r.headDisplay || ''}
                       </td>
-                      <td className="py-2 px-3 text-right font-mono font-bold">
-                        ₹{r.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      <td className="py-2 px-3 text-slate-600">{r.partyName || ''}</td>
+                      <td className="py-2 px-3 text-right font-mono font-bold text-rose-700">
+                        {r.type !== 'Receipt' && r.amount > 0 ? r.amount.toLocaleString('en-IN') : ''}
                       </td>
-                      <td className="py-2 px-3 text-slate-500">{r.issue || r.narration}</td>
+                      <td className="py-2 px-3 text-right font-mono font-bold text-emerald-700">
+                        {r.type === 'Receipt' && r.amount > 0 ? r.amount.toLocaleString('en-IN') : ''}
+                      </td>
                     </tr>
                   ))
                 )}

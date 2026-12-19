@@ -227,7 +227,7 @@ export function generateBankAccountLedger(
     }
 
     const head = t.headId ? headsMap.get(t.headId) : undefined;
-    let headName = head?.name || 'Uncategorized';
+    let headName = head?.name || '';
     let headGroup: string | undefined = head?.group;
     if (t.type === 'Transfer') {
       const otherAccId = t.bankAccountId === account.id ? t.toAccountId : t.bankAccountId;
@@ -250,7 +250,7 @@ export function generateBankAccountLedger(
       reference: t.reference || t.transactionNo,
       headName,
       headGroup,
-      partyDisplay: t.partyName || '—',
+      partyDisplay: t.partyName || '',
       narration: t.narration,
       moneyOut,
       moneyIn,
@@ -317,7 +317,7 @@ export function generateTransactionHeadLedger(
       bankAccountId: t.bankAccountId,
       bankAccountName,
       reference: t.reference || t.transactionNo,
-      partyDisplay: t.partyName || '—',
+      partyDisplay: t.partyName || '',
       narration: t.narration,
       paymentAmount,
       receiptAmount,
@@ -802,7 +802,7 @@ export function generateAccountWiseLedger(
       transaction: t,
       date: t.date,
       bankAccountName: bankAcc ? `${bankAcc.name} (${bankAcc.code})` : t.bankAccountId,
-      headName: head ? head.name : '—',
+      headName: head ? head.name : '',
       reference: t.reference || t.transactionNo,
       narration: t.narration,
       debitAmount,
