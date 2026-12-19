@@ -24,23 +24,23 @@ function openPrintWindow(title: string, htmlBody: string, _business?: BusinessSe
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>${title}</title>
+  <title></title>
   <style>
+    @page { size: A4 portrait; margin: 0; }
     * { box-sizing: border-box; }
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; margin: 24px; font-size: 12px; }
-    .header { border-bottom: 2px solid #e11d48; padding-bottom: 8px; margin-bottom: 16px; }
+    html, body { background: #ffffff !important; color: #0f172a; margin: 0; padding: 12mm 14mm; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 12px; }
+    .header { border-bottom: 2px solid #e11d48; padding-bottom: 8px; margin-bottom: 14px; }
     .header h1 { margin: 0; font-size: 16px; font-weight: 800; color: #0f172a; }
-    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-    th { background: #f1f5f9; color: #334155; font-size: 10px; text-transform: uppercase; text-align: left; padding: 7px 8px; border-bottom: 1.5px solid #cbd5e1; }
-    td { padding: 6px 8px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; background: #ffffff; }
+    thead { display: table-header-group; }
+    tr { page-break-inside: avoid; break-inside: avoid; }
+    th { background: #f8fafc; color: #334155; font-size: 10px; text-transform: uppercase; text-align: left; padding: 7px 8px; border-bottom: 1.5px solid #cbd5e1; }
+    td { padding: 6px 8px; border-bottom: 1px solid #e2e8f0; vertical-align: top; background: #ffffff; }
     .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .out { color: #be123c; font-weight: 600; }
     .in { color: #047857; font-weight: 600; }
+    .total-top-row td { background: #f1f5f9 !important; font-weight: 800; border-bottom: 2px solid #94a3b8; }
     .tfoot-row td { background: #f8fafc; font-weight: 800; border-top: 2px solid #94a3b8; }
-    @media print {
-      body { margin: 10mm; }
-      .no-print { display: none; }
-    }
   </style>
 </head>
 <body>
@@ -119,22 +119,22 @@ export function printBankAccountLedgerPDF(
         .join('');
 
       return `
-      <div style="margin-bottom: 28px; page-break-inside: avoid;">
+      <div style="margin-bottom: 24px;">
         <h2 style="margin: 0 0 6px; font-size: 14px;">${l.account.name}</h2>
         <div style="font-size: 11px; color: #64748b; margin-bottom: 8px;">Period: ${periodLabel} · Opening: ${fmtINR(l.openingBalance)} · Closing: ${fmtINR(l.closingBalance)}</div>
         <table>
           <thead>
+            <tr class="total-top-row">
+              <td colspan="3">Total</td>
+              <td class="num out">${l.totalOut.toLocaleString('en-IN')}</td>
+              <td class="num in">${l.totalIn.toLocaleString('en-IN')}</td>
+            </tr>
             <tr>
               <th>Date</th><th>Transaction Head Account</th><th>Account</th><th class="num">Dr</th><th class="num">Cr</th>
             </tr>
           </thead>
           <tbody>
             ${rowsHtml || '<tr><td colspan="5" style="text-align:center;color:#64748b;">No transactions in selected period</td></tr>'}
-            <tr class="tfoot-row">
-              <td colspan="3">Total</td>
-              <td class="num out">${l.totalOut.toLocaleString('en-IN')}</td>
-              <td class="num in">${l.totalIn.toLocaleString('en-IN')}</td>
-            </tr>
           </tbody>
         </table>
       </div>`;
@@ -208,17 +208,17 @@ export function printTransactionHeadLedgerPDF(
     <div style="margin-bottom: 12px; font-size: 13px;"><strong>${title}</strong> · Period: ${periodLabel}</div>
     <table>
       <thead>
+        <tr class="total-top-row">
+          <td colspan="3">Total</td>
+          <td class="num out">${ledger.totalPayments.toLocaleString('en-IN')}</td>
+          <td class="num in">${ledger.totalReceipts.toLocaleString('en-IN')}</td>
+        </tr>
         <tr>
           <th>Date</th><th>Bank Account</th><th>Account</th><th class="num">Dr</th><th class="num">Cr</th>
         </tr>
       </thead>
       <tbody>
         ${rowsHtml || '<tr><td colspan="5" style="text-align:center;color:#64748b;">No transactions found</td></tr>'}
-        <tr class="tfoot-row">
-          <td colspan="3">Total</td>
-          <td class="num out">${ledger.totalPayments.toLocaleString('en-IN')}</td>
-          <td class="num in">${ledger.totalReceipts.toLocaleString('en-IN')}</td>
-        </tr>
       </tbody>
     </table>`;
 
@@ -380,22 +380,22 @@ export function printAccountWiseLedgerPDF(
         .join('');
 
       return `
-      <div style="margin-bottom: 28px; page-break-inside: avoid;">
+      <div style="margin-bottom: 24px;">
         <h2 style="margin: 0 0 6px; font-size: 14px;">${l.account.name}</h2>
         <div style="font-size: 11px; color: #64748b; margin-bottom: 8px;">Period: ${periodLabel} · Opening: ${fmtINR(l.openingBalance)} · Closing: ${fmtINR(l.closingBalance)}</div>
         <table>
           <thead>
+            <tr class="total-top-row">
+              <td colspan="3">Total</td>
+              <td class="num out">${l.totalDebit.toLocaleString('en-IN')}</td>
+              <td class="num in">${l.totalCredit.toLocaleString('en-IN')}</td>
+            </tr>
             <tr>
               <th>Date</th><th>Bank Account</th><th>Transaction Head Account</th><th class="num">Dr</th><th class="num">Cr</th>
             </tr>
           </thead>
           <tbody>
             ${rowsHtml || '<tr><td colspan="5" style="text-align:center;color:#64748b;">No transactions in selected period</td></tr>'}
-            <tr class="tfoot-row">
-              <td colspan="3">Total</td>
-              <td class="num out">${l.totalDebit.toLocaleString('en-IN')}</td>
-              <td class="num in">${l.totalCredit.toLocaleString('en-IN')}</td>
-            </tr>
           </tbody>
         </table>
       </div>`;

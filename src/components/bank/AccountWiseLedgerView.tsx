@@ -281,6 +281,17 @@ export const AccountWiseLedgerView: React.FC = () => {
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead className="bg-slate-50 text-slate-600 uppercase font-bold border-b border-slate-200">
+                  <tr className="bg-slate-100/90 font-extrabold border-b-2 border-slate-300 normal-case">
+                    <td colSpan={3} className="py-2.5 px-3 text-slate-900">
+                      Total
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-mono text-rose-700">
+                      {l.totalDebit.toLocaleString('en-IN')}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-mono text-emerald-700">
+                      {l.totalCredit.toLocaleString('en-IN')}
+                    </td>
+                  </tr>
                   <tr>
                     <th className="py-2.5 px-3 text-left">Date</th>
                     <th className="py-2.5 px-3 text-left">Bank Account</th>
@@ -315,17 +326,6 @@ export const AccountWiseLedgerView: React.FC = () => {
                       </tr>
                     ))
                   )}
-                  <tr className="bg-slate-100/80 font-extrabold border-t-2 border-slate-300">
-                    <td colSpan={3} className="py-2.5 px-3 text-slate-800">
-                      Total
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono text-rose-700">
-                      {l.totalDebit.toLocaleString('en-IN')}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono text-emerald-700">
-                      {l.totalCredit.toLocaleString('en-IN')}
-                    </td>
-                  </tr>
                 </tbody>
               </table>
             </div>
