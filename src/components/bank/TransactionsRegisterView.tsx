@@ -14,6 +14,7 @@ import {
   Clock,
   Sparkles,
   FileSpreadsheet,
+  Trash2,
 } from 'lucide-react';
 import { BankNavTab } from './BankSidebar';
 
@@ -25,6 +26,7 @@ export const TransactionsRegisterView: React.FC<{ onNavigateTab?: (tab: BankNavT
     transactionHeads,
     bankTransactions,
     postDraftTransaction,
+    bulkDeleteBankTransactions,
   } = useBank();
   const { permissions, currentUser } = useAuth();
 
@@ -40,6 +42,7 @@ export const TransactionsRegisterView: React.FC<{ onNavigateTab?: (tab: BankNavT
   const [isEntryOpen, setIsEntryOpen] = useState(false);
   const [editingTxn, setEditingTxn] = useState<BankTransaction | null>(null);
   const [viewingTxn, setViewingTxn] = useState<BankTransaction | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   const accountsMap = useMemo(() => new Map(bankAccounts.map((a) => [a.id, a])), [bankAccounts]);
   const headsMap = useMemo(() => new Map(transactionHeads.map((h) => [h.id, h])), [transactionHeads]);
@@ -73,6 +76,33 @@ export const TransactionsRegisterView: React.FC<{ onNavigateTab?: (tab: BankNavT
       })
       .sort((a, b) => (a.date !== b.date ? b.date.localeCompare(a.date) : b.createdAt.localeCompare(a.createdAt)));
   }, [bankTransactions, dateFrom, dateTo, typeFilter, accountFilter, headFilter, modeFilter, statusFilter, search, accountsMap, headsMap]);
+
+  const allFilteredSelected =
+    filtered.length > 0 && filtered.every((t) => selectedIds.includes(t.id));
+
+  const toggleSelectAll = () => {
+    if (allFilteredSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(filtered.map((t) => t.id));
+    }
+  };
+
+  const toggleSelectOne = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const handleBulkDelete = () => {
+    if (selectedIds.length === 0) return;
+    const reason = window.prompt(
+      `Permanently delete ${selectedIds.length} selected transaction(s)? Enter reason:`
+    );
+    if (reason === null) return;
+    const res = bulkDeleteBankTransactions(selectedIds, reason);
+    if (res.deleted > 0) setSelectedIds([]);
+  };
 
   return (
     <div className="space-y-5">
@@ -234,12 +264,45 @@ export const TransactionsRegisterView: React.FC<{ onNavigateTab?: (tab: BankNavT
         </select>
       </div>
 
+      {/* Bulk Delete Action Bar (Owner/Admin) */}
+      {permissions.canDeleteBankTransactions && selectedIds.length > 0 && (
+        <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 flex flex-wrap items-center justify-between gap-3">
+          <span className="text-xs font-extrabold text-rose-900">
+            {selectedIds.length} transaction(s) selected
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setSelectedIds([])}
+              className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50"
+            >
+              Clear Selection
+            </button>
+            <button
+              onClick={handleBulkDelete}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow-xs"
+            >
+              <Trash2 className="w-3.5 h-3.5" /> Bulk Delete ({selectedIds.length})
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Table */}
       <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-white/90 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead className="bg-slate-50/90 text-slate-500 uppercase font-bold border-b border-slate-200">
               <tr>
+                {permissions.canDeleteBankTransactions && (
+                  <th className="py-3 px-3 text-center w-9">
+                    <input
+                      type="checkbox"
+                      checked={allFilteredSelected}
+                      onChange={toggleSelectAll}
+                      title="Select All Filtered"
+                    />
+                  </th>
+                )}
                 <th className="py-3 px-3 text-left">Txn ID</th>
                 <th className="py-3 px-3 text-left">Date</th>
                 <th className="py-3 px-3 text-left">Type</th>
@@ -254,7 +317,7 @@ export const TransactionsRegisterView: React.FC<{ onNavigateTab?: (tab: BankNavT
             <tbody className="divide-y divide-slate-100">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-10 text-center text-slate-400">
+                  <td colSpan={permissions.canDeleteBankTransactions ? 10 : 9} className="py-10 text-center text-slate-400">
                     No transactions match the selected filters.
                   </td>
                 </tr>
@@ -264,12 +327,27 @@ export const TransactionsRegisterView: React.FC<{ onNavigateTab?: (tab: BankNavT
                   const toAcc = t.toAccountId ? accountsMap.get(t.toAccountId) : undefined;
                   const head = t.headId ? headsMap.get(t.headId) : undefined;
                   const isVoid = t.status === 'Void';
+                  const isSelected = selectedIds.includes(t.id);
                   return (
                     <tr
                       key={t.id}
                       onClick={() => setViewingTxn(t)}
-                      className={`cursor-pointer hover:bg-rose-50/40 transition ${isVoid ? 'opacity-50 line-through' : ''}`}
+                      className={`cursor-pointer hover:bg-rose-50/40 transition ${isVoid ? 'opacity-50 line-through' : ''} ${
+                        isSelected ? 'bg-rose-50/60' : ''
+                      }`}
                     >
+                      {permissions.canDeleteBankTransactions && (
+                        <td
+                          className="py-2.5 px-3 text-center"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => toggleSelectOne(t.id)}
+                          />
+                        </td>
+                      )}
                       <td className="py-2.5 px-3 font-bold text-slate-800 whitespace-nowrap">
                         {t.transactionNo}
                         {t.isAutoPosted && (

@@ -72,6 +72,7 @@ interface BankContextValue {
   ) => { success: boolean; message: string };
   voidBankTransaction: (id: string, reason: string) => { success: boolean; message: string };
   permanentlyDeleteBankTransaction: (id: string, reason: string) => { success: boolean; message: string };
+  bulkDeleteBankTransactions: (ids: string[], reason: string) => { deleted: number; message: string };
   updateChequeStatus: (id: string, chequeStatus: ChequeStatus, clearedDate?: string) => { success: boolean; message: string };
   postDraftTransaction: (id: string) => { success: boolean; message: string };
 
@@ -850,6 +851,29 @@ const LEGACY_STARTER_HEAD_IDS = new Set([
     return { success: true, message: 'Transaction permanently deleted.' };
   };
 
+  const bulkDeleteBankTransactions = (ids: string[], reason: string): { deleted: number; message: string } => {
+    if (!permissions.canDeleteBankTransactions) {
+      return { deleted: 0, message: 'Unauthorized: Only Owner/Admin can permanently delete transactions.' };
+    }
+    if (ids.length === 0) return { deleted: 0, message: 'No transactions selected.' };
+    const idSet = new Set(ids);
+    const toDelete = bankTransactions.filter((t) => idSet.has(t.id));
+    if (toDelete.length === 0) return { deleted: 0, message: 'No matching transactions found.' };
+
+    setBankTransactions((prev) => prev.filter((t) => !idSet.has(t.id)));
+    appendBankAudit({
+      action: 'DELETE',
+      entityType: 'BankTransaction',
+      entityId: 'bulk-delete',
+      entityRef: `BULK (${toDelete.length})`,
+      summary: `Bulk permanently deleted ${toDelete.length} transaction(s)`,
+      reason: reason.trim() || 'Admin bulk deletion',
+    });
+    const msg = `Permanently deleted ${toDelete.length} transaction(s).`;
+    showToast(msg, 'success');
+    return { deleted: toDelete.length, message: msg };
+  };
+
   const updateChequeStatus = (
     id: string,
     chequeStatus: ChequeStatus,
@@ -1214,6 +1238,7 @@ const LEGACY_STARTER_HEAD_IDS = new Set([
         updateBankTransaction,
         voidBankTransaction,
         permanentlyDeleteBankTransaction,
+        bulkDeleteBankTransactions,
         updateChequeStatus,
         postDraftTransaction,
         importStatementLines,
