@@ -28,6 +28,13 @@ export const TransactionHeadLedgerView: React.FC = () => {
 
   const headsMap = useMemo(() => new Map(transactionHeads.map((h) => [h.id, h])), [transactionHeads]);
   const accountsMap = useMemo(() => new Map(bankAccounts.map((a) => [a.id, a])), [bankAccounts]);
+  const availableGroups = useMemo(() => {
+    const set = new Set<string>(TRANSACTION_HEAD_GROUPS);
+    transactionHeads.forEach((h) => {
+      if (h.group) set.add(h.group);
+    });
+    return Array.from(set).sort();
+  }, [transactionHeads]);
 
   const filters = useMemo(
     () => ({
@@ -199,7 +206,7 @@ export const TransactionHeadLedgerView: React.FC = () => {
             onChange={(e) => setSelectedGroup(e.target.value as TransactionHeadGroup)}
             className="lg:col-span-2 px-2.5 py-1.5 text-xs font-bold rounded-xl border border-slate-200 bg-white"
           >
-            {TRANSACTION_HEAD_GROUPS.map((g) => (
+            {availableGroups.map((g) => (
               <option key={g} value={g}>
                 {g}
               </option>

@@ -991,7 +991,8 @@ export type TransactionHeadGroup =
   | 'Supplier Payments'
   | 'Sales Realization'
   | 'Other Income'
-  | 'Other Expenses';
+  | 'Other Expenses'
+  | (string & {});
 
 export type TransactionHeadNature = 'Payment' | 'Receipt' | 'Both';
 

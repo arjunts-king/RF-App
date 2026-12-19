@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useBank } from '../../context/BankContext';
 import { useAuth } from '../../context/AuthContext';
 import { TransactionHead, TransactionHeadGroup, TransactionHeadNature } from '../../types';
@@ -28,6 +28,14 @@ export const TransactionHeadsManager: React.FC<{ onNavigateTab?: (tab: BankNavTa
   const [nature, setNature] = useState<TransactionHeadNature>('Payment');
   const [active, setActive] = useState(true);
   const [notes, setNotes] = useState('');
+
+  const availableGroups = useMemo(() => {
+    const set = new Set<string>(TRANSACTION_HEAD_GROUPS);
+    transactionHeads.forEach((h) => {
+      if (h.group) set.add(h.group);
+    });
+    return Array.from(set).sort();
+  }, [transactionHeads]);
 
   const openAdd = () => {
     setEditingHead(null);
@@ -60,7 +68,7 @@ export const TransactionHeadsManager: React.FC<{ onNavigateTab?: (tab: BankNavTa
       {
         code: code.trim(),
         name: name.trim(),
-        group,
+        group: (group.trim() || 'Operating Expenses') as TransactionHeadGroup,
         nature,
         active,
         notes: notes.trim() || undefined,
@@ -136,7 +144,36 @@ export const TransactionHeadsManager: React.FC<{ onNavigateTab?: (tab: BankNavTa
                       </span>
                     )}
                   </td>
-                  <td className="py-2.5 px-3 text-slate-700">{h.group}</td>
+                  <td className="py-2.5 px-3 text-slate-700">
+                    {permissions.canManageTransactionHeads ? (
+                      <input
+                        type="text"
+                        list="head-group-options"
+                        defaultValue={h.group}
+                        onBlur={(e) => {
+                          const nextGroup = e.target.value.trim();
+                          if (nextGroup && nextGroup !== h.group) {
+                            saveTransactionHead(
+                              {
+                                code: h.code,
+                                name: h.name,
+                                group: nextGroup as TransactionHeadGroup,
+                                nature: h.nature,
+                                active: h.active,
+                                notes: h.notes,
+                                isSystem: h.isSystem,
+                              },
+                              h.id
+                            );
+                          }
+                        }}
+                        className="px-2 py-1 text-xs rounded-lg border border-transparent hover:border-slate-200 focus:border-rose-400 bg-transparent focus:bg-white outline-none w-44"
+                        title="Click to edit group"
+                      />
+                    ) : (
+                      h.group
+                    )}
+                  </td>
                   <td className="py-2.5 px-3">
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
@@ -225,17 +262,20 @@ export const TransactionHeadsManager: React.FC<{ onNavigateTab?: (tab: BankNavTa
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Group *</label>
-              <select
+              <input
+                type="text"
+                required
+                list="head-group-options"
                 value={group}
                 onChange={(e) => setGroup(e.target.value as TransactionHeadGroup)}
+                placeholder="Select or type custom group"
                 className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200"
-              >
-                {TRANSACTION_HEAD_GROUPS.map((g) => (
-                  <option key={g} value={g}>
-                    {g}
-                  </option>
+              />
+              <datalist id="head-group-options">
+                {availableGroups.map((g) => (
+                  <option key={g} value={g} />
                 ))}
-              </select>
+              </datalist>
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Nature *</label>
