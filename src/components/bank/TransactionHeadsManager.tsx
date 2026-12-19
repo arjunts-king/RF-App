@@ -4,9 +4,12 @@ import { useAuth } from '../../context/AuthContext';
 import { TransactionHead, TransactionHeadGroup, TransactionHeadNature } from '../../types';
 import { TRANSACTION_HEAD_GROUPS } from '../../utils/bankCalculations';
 import { Modal } from '../common/Modal';
-import { Database, PlusCircle, Edit2, Power, Trash2 } from 'lucide-react';
+import { Database, PlusCircle, Edit2, Power, Trash2, FileSpreadsheet } from 'lucide-react';
+import { BankNavTab } from './BankSidebar';
 
-export const TransactionHeadsManager: React.FC = () => {
+export const TransactionHeadsManager: React.FC<{ onNavigateTab?: (tab: BankNavTab) => void }> = ({
+  onNavigateTab,
+}) => {
   const {
     transactionHeads,
     saveTransactionHead,
@@ -88,12 +91,22 @@ export const TransactionHeadsManager: React.FC = () => {
         </div>
 
         {permissions.canManageTransactionHeads && (
-          <button
-            onClick={openAdd}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow-xs"
-          >
-            <PlusCircle className="w-3.5 h-3.5" /> Add Transaction Head
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {onNavigateTab && (
+              <button
+                onClick={() => onNavigateTab('bank-import')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" /> Import Heads (Excel / CSV)
+              </button>
+            )}
+            <button
+              onClick={openAdd}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow-xs"
+            >
+              <PlusCircle className="w-3.5 h-3.5" /> Add Transaction Head
+            </button>
+          </div>
         )}
       </div>
 

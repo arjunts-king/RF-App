@@ -48,7 +48,7 @@ interface BankContextValue {
   saveTransactionHead: (
     data: Omit<TransactionHead, 'id' | 'createdAt' | 'updatedAt'>,
     editingId?: string
-  ) => { success: boolean; message: string };
+  ) => { success: boolean; message: string; head?: TransactionHead };
   removeOrDeactivateTransactionHead: (id: string) => { success: boolean; action: 'deleted' | 'deactivated' | 'blocked'; message: string };
   toggleTransactionHeadActive: (id: string) => void;
 
@@ -492,7 +492,7 @@ const LEGACY_STARTER_HEAD_IDS = new Set([
   const saveTransactionHead = (
     data: Omit<TransactionHead, 'id' | 'createdAt' | 'updatedAt'>,
     editingId?: string
-  ): { success: boolean; message: string } => {
+  ): { success: boolean; message: string; head?: TransactionHead } => {
     if (!permissions.canManageTransactionHeads) {
       return { success: false, message: 'Unauthorized: Only Owner/Admin and Master Accountant can manage transaction heads.' };
     }
@@ -509,8 +509,15 @@ const LEGACY_STARTER_HEAD_IDS = new Set([
     const now = new Date().toISOString();
     if (editingId) {
       const existing = transactionHeads.find((h) => h.id === editingId);
+      let updatedHead: TransactionHead | undefined;
       setTransactionHeads((prev) =>
-        prev.map((h) => (h.id === editingId ? { ...h, ...data, updatedAt: now } : h))
+        prev.map((h) => {
+          if (h.id === editingId) {
+            updatedHead = { ...h, ...data, updatedAt: now };
+            return updatedHead;
+          }
+          return h;
+        })
       );
       appendBankAudit({
         action: 'EDIT',
@@ -522,7 +529,7 @@ const LEGACY_STARTER_HEAD_IDS = new Set([
         newValues: data,
       });
       showToast(`Transaction head "${data.name}" updated.`, 'success');
-      return { success: true, message: 'Transaction head updated.' };
+      return { success: true, message: 'Transaction head updated.', head: updatedHead };
     }
 
     const newHead: TransactionHead = {
@@ -541,7 +548,7 @@ const LEGACY_STARTER_HEAD_IDS = new Set([
       newValues: newHead,
     });
     showToast(`Transaction head "${newHead.name}" created.`, 'success');
-    return { success: true, message: 'Transaction head created.' };
+    return { success: true, message: 'Transaction head created.', head: newHead };
   };
 
   const removeOrDeactivateTransactionHead = (

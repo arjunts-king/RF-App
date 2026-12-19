@@ -563,7 +563,7 @@ const MainLayout: React.FC = () => {
               {bankTab === 'head-ledger' && <TransactionHeadLedgerView />}
               {bankTab === 'account-wise-ledger' && <AccountWiseLedgerView />}
               {bankTab === 'bank-accounts' && <BankAccountsManager />}
-              {bankTab === 'transaction-heads' && <TransactionHeadsManager />}
+              {bankTab === 'transaction-heads' && <TransactionHeadsManager onNavigateTab={(tab) => setBankTab(tab)} />}
               {bankTab === 'bank-reconciliation' && <BankReconciliationView />}
               {bankTab === 'cheque-recurring' && <ChequeAndRecurringView />}
               {bankTab === 'cashflow-alerts' && <CashFlowAndAlertsView />}

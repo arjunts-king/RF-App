@@ -227,7 +227,7 @@ export function generateBankAccountLedger(
     }
 
     const head = t.headId ? headsMap.get(t.headId) : undefined;
-    let headName = head?.name || '';
+    let headName = head?.name || t.headName || '';
     let headGroup: string | undefined = head?.group;
     if (t.type === 'Transfer') {
       const otherAccId = t.bankAccountId === account.id ? t.toAccountId : t.bankAccountId;

@@ -1047,6 +1047,7 @@ export interface BankTransaction {
   bankAccountId: string; // For Payment/Receipt: the account; For Transfer: From Account
   toAccountId?: string; // For Transfer: To Account
   headId?: string; // Required for Payment & Receipt; undefined for Transfer
+  headName?: string; // Fallback display name if imported before head master existed
   amount: number; // Strictly > 0
   paymentMode: BankPaymentMode;
   reference?: string; // UTR, cheque no, or voucher no

@@ -81,6 +81,14 @@ function norm(v: unknown): string {
     .replace(/[^a-z0-9]/g, '');
 }
 
+const RESERVED_ACCOUNT_KEYS = new Set([
+  'bankaccount',
+  'fromaccount',
+  'toaccount',
+  'receivingaccount',
+  'transactionheadaccount',
+]);
+
 function getCol(row: Record<string, any>, candidates: string[]): any {
   const keys = Object.keys(row);
   for (const c of candidates) {
@@ -90,7 +98,11 @@ function getCol(row: Record<string, any>, candidates: string[]): any {
     }
   }
   for (const c of candidates) {
-    const partial = keys.find((k) => norm(k).includes(c));
+    const partial = keys.find((k) => {
+      const nk = norm(k);
+      if (c === 'account' && RESERVED_ACCOUNT_KEYS.has(nk)) return false;
+      return nk.includes(c);
+    });
     if (partial !== undefined && row[partial] !== '' && row[partial] !== null && row[partial] !== undefined) {
       return row[partial];
     }
@@ -179,6 +191,7 @@ export const BankExcelImportView: React.FC<BankExcelImportViewProps> = ({ onNavi
 
   const [importType, setImportType] = useState<'transactions' | 'accounts' | 'heads'>('transactions');
   const [defaultBankAccountId, setDefaultBankAccountId] = useState<string>(bankAccounts[0]?.id || '');
+  const [autoCreateHeads, setAutoCreateHeads] = useState(true);
   const [autoCreateAccounts, setAutoCreateAccounts] = useState(true);
   const [fileName, setFileName] = useState('');
   const [parsedTxns, setParsedTxns] = useState<ParsedTxnRow[]>([]);
@@ -212,6 +225,20 @@ export const BankExcelImportView: React.FC<BankExcelImportViewProps> = ({ onNavi
       );
     };
   }, [transactionHeads]);
+
+  const handleDownloadHeadsTemplate = () => {
+    const wb = XLSX.utils.book_new();
+    const headSheet = XLSX.utils.aoa_to_sheet([
+      ['Head Code', 'Transaction Head Account', 'Group', 'Nature', 'Notes'],
+      ['HEAD-001', 'ABC', 'Other Expenses', 'Both', ''],
+      ['HEAD-002', 'Bank Charges', 'Bank Charges', 'Payment', 'Bank fees & charges'],
+      ['HEAD-003', 'Construction', 'Operating Expenses', 'Payment', ''],
+      ['HEAD-004', 'GFM', 'Operating Expenses', 'Payment', ''],
+    ]);
+    headSheet['!cols'] = [{ wch: 12 }, { wch: 26 }, { wch: 22 }, { wch: 12 }, { wch: 24 }];
+    XLSX.utils.book_append_sheet(wb, headSheet, 'Transaction Heads');
+    XLSX.writeFile(wb, 'Transaction_Heads_Template.xlsx');
+  };
 
   const handleDownloadTemplate = () => {
     const wb = XLSX.utils.book_new();
@@ -412,30 +439,36 @@ export const BankExcelImportView: React.FC<BankExcelImportViewProps> = ({ onNavi
 
       if (headSheetName && (importType === 'heads' || wb.SheetNames.length > 1)) {
         const rawRows = XLSX.utils.sheet_to_json<Record<string, any>>(wb.Sheets[headSheetName], { defval: '' });
-        const parsedH: ParsedHeadRow[] = rawRows.map((r, idx) => {
-          const code = String(getCol(r, ['headcode', 'code']) ?? '').trim();
-          const name = String(getCol(r, ['headname', 'name']) ?? '').trim();
-          const rawGroup = String(getCol(r, ['group', 'headgroup']) ?? '').trim();
-          const matchedGroup =
-            TRANSACTION_HEAD_GROUPS.find((g) => g.toLowerCase() === rawGroup.toLowerCase()) || 'Other Expenses';
-          const rawNature = String(getCol(r, ['nature']) ?? 'Payment').toLowerCase();
-          const nature: TransactionHeadNature = rawNature.includes('both')
-            ? 'Both'
-            : rawNature.includes('receipt')
-            ? 'Receipt'
-            : 'Payment';
-          const status: 'ready' | 'error' = !code || !name ? 'error' : 'ready';
-          return {
-            rowIndex: idx + 2,
-            code,
-            name,
-            group: matchedGroup,
-            nature,
-            notes: String(getCol(r, ['notes', 'remarks']) ?? '').trim() || undefined,
-            status,
-            issue: status === 'error' ? 'Head Code and Name are required' : undefined,
-          };
-        });
+        let autoCodeIdx = transactionHeads.length + 1;
+        const parsedH: ParsedHeadRow[] = rawRows
+          .map((r, idx) => {
+            const name = String(
+              getCol(r, ['transactionheadaccount', 'headname', 'expensehead', 'transactionhead', 'name', 'head']) ?? ''
+            ).trim();
+            const rawCode = String(getCol(r, ['headcode', 'code']) ?? '').trim();
+            const code = rawCode || (name ? `HEAD-${String(autoCodeIdx++).padStart(3, '0')}` : '');
+            const rawGroup = String(getCol(r, ['group', 'headgroup']) ?? '').trim();
+            const matchedGroup =
+              TRANSACTION_HEAD_GROUPS.find((g) => g.toLowerCase() === rawGroup.toLowerCase()) || 'Operating Expenses';
+            const rawNature = String(getCol(r, ['nature']) ?? 'Both').toLowerCase();
+            const nature: TransactionHeadNature = rawNature.includes('receipt')
+              ? 'Receipt'
+              : rawNature.includes('payment')
+              ? 'Payment'
+              : 'Both';
+            const status: 'ready' | 'error' = !name ? 'error' : 'ready';
+            return {
+              rowIndex: idx + 2,
+              code,
+              name,
+              group: matchedGroup,
+              nature,
+              notes: String(getCol(r, ['notes', 'remarks']) ?? '').trim() || undefined,
+              status,
+              issue: status === 'error' ? 'Transaction Head Name is required' : undefined,
+            };
+          })
+          .filter((h) => h.name || h.code);
         setParsedHeads(parsedH);
       } else {
         setParsedHeads([]);
@@ -450,12 +483,40 @@ export const BankExcelImportView: React.FC<BankExcelImportViewProps> = ({ onNavi
       (r) => r.status === 'ready' || (includeDuplicates && r.status === 'duplicate')
     );
 
+    // Auto-create missing Transaction Heads if enabled
+    const createdHeadMap = new Map<string, string>();
+    if (autoCreateHeads) {
+      let nextHeadIdx = transactionHeads.length + 1;
+      for (const r of valid) {
+        if (r.type !== 'Transfer' && !r.headId && r.headDisplay) {
+          const key = r.headDisplay.trim().toLowerCase();
+          if (!createdHeadMap.has(key)) {
+            const existing = transactionHeads.find((h) => h.name.trim().toLowerCase() === key);
+            if (existing) {
+              createdHeadMap.set(key, existing.id);
+            } else {
+              const created = saveTransactionHead({
+                code: `HEAD-${String(nextHeadIdx++).padStart(3, '0')}`,
+                name: r.headDisplay.trim(),
+                group: 'Operating Expenses',
+                nature: 'Both',
+                active: true,
+              });
+              if (created.success && created.head) {
+                createdHeadMap.set(key, created.head.id);
+              }
+            }
+          }
+        }
+      }
+    }
+
     // Auto-create missing Ledger Accounts if enabled
     const createdAccMap = new Map<string, string>();
     if (autoCreateAccounts) {
       let nextIdx = ledgerAccounts.length + 1;
       for (const r of valid) {
-        if (r.type !== 'Transfer' && !r.headId && !r.ledgerAccountId && r.partyName) {
+        if (r.type !== 'Transfer' && !r.ledgerAccountId && r.partyName) {
           const key = r.partyName.trim().toLowerCase();
           if (!createdAccMap.has(key)) {
             const created = saveLedgerAccount({
@@ -474,24 +535,31 @@ export const BankExcelImportView: React.FC<BankExcelImportViewProps> = ({ onNavi
     }
 
     const res = bulkImportBankTransactions(
-      valid.map((r) => ({
-        date: r.date,
-        type: r.type,
-        bankAccountId: r.bankAccountId,
-        toAccountId: r.toAccountId,
-        headId: r.headId,
-        ledgerAccountId:
-          r.ledgerAccountId || (r.partyName ? createdAccMap.get(r.partyName.trim().toLowerCase()) : undefined),
-        amount: r.amount,
-        paymentMode: r.paymentMode,
-        reference: r.reference,
-        partyType: r.partyType,
-        partyId: r.partyId,
-        partyName: r.partyName,
-        narration: r.narration,
-        reconciled: false,
-        status: 'Active',
-      }))
+      valid.map((r) => {
+        const resolvedHeadId =
+          r.type === 'Transfer'
+            ? undefined
+            : r.headId || (r.headDisplay ? createdHeadMap.get(r.headDisplay.trim().toLowerCase()) : undefined);
+        return {
+          date: r.date,
+          type: r.type,
+          bankAccountId: r.bankAccountId,
+          toAccountId: r.toAccountId,
+          headId: resolvedHeadId,
+          headName: r.type === 'Transfer' ? undefined : r.headDisplay || undefined,
+          ledgerAccountId:
+            r.ledgerAccountId || (r.partyName ? createdAccMap.get(r.partyName.trim().toLowerCase()) : undefined),
+          amount: r.amount,
+          paymentMode: r.paymentMode,
+          reference: r.reference,
+          partyType: r.partyType,
+          partyId: r.partyId,
+          partyName: r.partyName,
+          narration: r.narration,
+          reconciled: false,
+          status: 'Active',
+        };
+      })
     );
     setResultMsg(res.message);
     if (res.imported > 0) setParsedTxns([]);
@@ -575,10 +643,11 @@ export const BankExcelImportView: React.FC<BankExcelImportViewProps> = ({ onNavi
             ))}
           </select>
           <button
-            onClick={handleDownloadTemplate}
+            onClick={importType === 'heads' ? handleDownloadHeadsTemplate : handleDownloadTemplate}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
           >
-            <Download className="w-3.5 h-3.5" /> Download Sample Template (.xlsx)
+            <Download className="w-3.5 h-3.5" />{' '}
+            {importType === 'heads' ? 'Download Heads Template (.xlsx)' : 'Download Sample Template (.xlsx)'}
           </button>
           {permissions.canCreateEditBankTransactions && (
             <label className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold cursor-pointer shadow-xs">
@@ -649,10 +718,18 @@ export const BankExcelImportView: React.FC<BankExcelImportViewProps> = ({ onNavi
               <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
                 <input
                   type="checkbox"
+                  checked={autoCreateHeads}
+                  onChange={(e) => setAutoCreateHeads(e.target.checked)}
+                />
+                Auto-create missing Transaction Heads
+              </label>
+              <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+                <input
+                  type="checkbox"
                   checked={autoCreateAccounts}
                   onChange={(e) => setAutoCreateAccounts(e.target.checked)}
                 />
-                Auto-create missing Accounts in Account Wise Ledger
+                Auto-create missing Accounts
               </label>
               <label className="inline-flex items-center gap-1.5 font-semibold text-amber-800">
                 <input
