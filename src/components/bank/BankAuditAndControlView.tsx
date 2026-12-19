@@ -1,19 +1,17 @@
 import React, { useState } from 'react';
 import { useBank } from '../../context/BankContext';
-import { useData } from '../../context/DataContext';
 import { useAuth } from '../../context/AuthContext';
-import { ShieldAlert, RefreshCw, Lock, Unlock, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { ShieldAlert, Lock, Unlock, CheckCircle2, AlertTriangle } from 'lucide-react';
 
 export const BankAuditAndControlView: React.FC = () => {
   const {
     bankAuditLogs,
-    autoPostEnabled,
-    setAutoPostEnabled,
-    syncAutoPostedTransactions,
+    bankPeriodLocks,
+    lockBankPeriod,
+    unlockBankPeriod,
     rebuildAndVerify,
     lastRebuildReport,
   } = useBank();
-  const { periodCloseLocks, closePeriodLock, unlockPeriod, inventoryCalculation } = useData();
   const { permissions } = useAuth();
 
   const [periodToLock, setPeriodToLock] = useState(() => {
@@ -23,18 +21,13 @@ export const BankAuditAndControlView: React.FC = () => {
   });
 
   const handleLockMonth = () => {
-    closePeriodLock(
-      periodToLock,
-      inventoryCalculation.totalClosingQty,
-      inventoryCalculation.totalClosingValue,
-      'Month-end period locked from Bank & Transactions'
-    );
+    lockBankPeriod(periodToLock, 'Month-end period locked from Bank & Transactions');
   };
 
   const handleUnlockMonth = (period: string) => {
     const reason = window.prompt(`Unlock period ${period}? Enter audit reason:`);
     if (!reason || !reason.trim()) return;
-    unlockPeriod(period, reason.trim());
+    unlockBankPeriod(period, reason.trim());
   };
 
   return (
@@ -48,45 +41,20 @@ export const BankAuditAndControlView: React.FC = () => {
             <h1 className="text-xl font-black text-ink-900 tracking-tight">Audit Trail, Period Lock & Integrity</h1>
           </div>
           <p className="text-xs text-ink-500 font-medium mt-1">
-            Auto-posting controls, month-end period locks, ledger rebuild verification & Owner/Admin audit surveillance
+            Month-end period locks, ledger rebuild verification &amp; Owner/Admin audit surveillance
           </p>
         </div>
       </div>
 
       {/* Controls Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Auto-Posting Control */}
-        <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-white/90 p-5 shadow-xs space-y-3">
-          <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
-            Purchase & Sales Auto-Posting
-          </h3>
-          <p className="text-xs text-slate-500">
-            Automatically syncs Purchase Payments (under &quot;Supplier payments&quot;) and Sales Realizations (under &quot;Sales realization&quot;) idempotently without duplicates.
-          </p>
-          <label className="flex items-center gap-2 text-xs font-bold text-slate-800">
-            <input
-              type="checkbox"
-              checked={autoPostEnabled}
-              onChange={(e) => setAutoPostEnabled(e.target.checked)}
-              disabled={!permissions.canManageBankAccounts}
-            />
-            Automatic Postings Enabled
-          </label>
-          <button
-            onClick={() => syncAutoPostedTransactions(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800"
-          >
-            <RefreshCw className="w-3.5 h-3.5" /> Re-Sync & Backfill Now
-          </button>
-        </div>
-
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Period Lock */}
         <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-white/90 p-5 shadow-xs space-y-3">
           <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
             <Lock className="w-3.5 h-3.5 text-rose-600" /> Month-End Period Lock
           </h3>
           <p className="text-xs text-slate-500">
-            Shared with Inventory module&apos;s month-end close. Locked months cannot be changed except by Owner/Admin with audit logging.
+            Locked months cannot be changed except by Owner/Admin with audit logging.
           </p>
           {permissions.canPeriodClose && (
             <div className="flex gap-2">
@@ -105,7 +73,7 @@ export const BankAuditAndControlView: React.FC = () => {
             </div>
           )}
           <div className="space-y-1.5 max-h-28 overflow-y-auto">
-            {periodCloseLocks.map((l) => (
+            {bankPeriodLocks.map((l) => (
               <div key={l.id} className="flex items-center justify-between text-xs p-2 rounded-lg bg-slate-50 border border-slate-200">
                 <span className="font-bold">
                   {l.period} ·{' '}

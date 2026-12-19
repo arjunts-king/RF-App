@@ -13,7 +13,7 @@ import { Layers, Download, Printer, CheckCircle2, AlertTriangle } from 'lucide-r
 
 export const TransactionHeadLedgerView: React.FC = () => {
   const { bankAccounts, transactionHeads, bankTransactions } = useBank();
-  const { businessSettings, suppliers, customers } = useData();
+  const { businessSettings } = useData();
 
   const [filterMode, setFilterMode] = useState<'head' | 'group' | 'all'>('all');
   const [selectedHeadId, setSelectedHeadId] = useState<string>(transactionHeads[0]?.id || '');
@@ -55,7 +55,13 @@ export const TransactionHeadLedgerView: React.FC = () => {
     [filterMode, selectedHeadId, selectedGroup, bankTransactions, accountsMap, headsMap, filters]
   );
 
-  // Reconciliation tie-out across all Bank Accounts vs all Transaction Heads for the exact same period filters
+  const partyOptions = useMemo(() => {
+    const set = new Set<string>();
+    bankTransactions.forEach((t) => {
+      if (t.partyName) set.add(t.partyName);
+    });
+    return Array.from(set).sort();
+  }, [bankTransactions]);
   const recon = useMemo(
     () => verifyBankVsHeadReconciliation(bankAccounts, bankTransactions, headsMap, filters),
     [bankAccounts, bankTransactions, headsMap, filters]
@@ -198,14 +204,9 @@ export const TransactionHeadLedgerView: React.FC = () => {
           className="px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 bg-white"
         >
           <option value="ALL">All Parties</option>
-          {suppliers.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name} (Supplier)
-            </option>
-          ))}
-          {customers.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name} (Customer)
+          {partyOptions.map((name) => (
+            <option key={name} value={name}>
+              {name}
             </option>
           ))}
         </select>

@@ -12,7 +12,6 @@ import {
   ArrowRightLeft,
   CheckCircle2,
   PlusCircle,
-  RefreshCw,
   CreditCard,
   Layers,
 } from 'lucide-react';
@@ -29,7 +28,6 @@ export const BankDashboard: React.FC<BankDashboardProps> = ({ onNavigateTab }) =
     transactionHeads,
     bankTransactions,
     accountBalances,
-    syncAutoPostedTransactions,
   } = useBank();
   const { permissions } = useAuth();
 
@@ -196,7 +194,7 @@ export const BankDashboard: React.FC<BankDashboardProps> = ({ onNavigateTab }) =
             <h1 className="text-xl font-black text-ink-900 tracking-tight">Bank & Transactions Dashboard</h1>
           </div>
           <p className="text-xs text-ink-500 font-medium mt-1">
-            Real-time treasury balances, double-entry cash flow, and Purchase/Sales auto-postings
+            Real-time treasury balances, double-entry cash flow, and bank/cash ledgers
           </p>
         </div>
 
@@ -227,12 +225,6 @@ export const BankDashboard: React.FC<BankDashboardProps> = ({ onNavigateTab }) =
             className="px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 bg-white"
             title="To Date"
           />
-          <button
-            onClick={() => syncAutoPostedTransactions(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
-          >
-            <RefreshCw className="w-3.5 h-3.5" /> Sync Auto-Post
-          </button>
           {permissions.canCreateEditBankTransactions && (
             <button
               onClick={() => setIsEntryOpen(true)}

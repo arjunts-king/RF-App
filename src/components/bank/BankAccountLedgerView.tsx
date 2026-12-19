@@ -10,7 +10,7 @@ import { BookOpen, Download, Printer } from 'lucide-react';
 
 export const BankAccountLedgerView: React.FC = () => {
   const { bankAccounts, transactionHeads, bankTransactions } = useBank();
-  const { businessSettings, suppliers, customers } = useData();
+  const { businessSettings } = useData();
   const { activeFinancialYear } = useFinancialYear();
 
   const [selectedAccountId, setSelectedAccountId] = useState<string>('ALL');
@@ -26,11 +26,14 @@ export const BankAccountLedgerView: React.FC = () => {
   const accountsMap = useMemo(() => new Map(bankAccounts.map((a) => [a.id, a])), [bankAccounts]);
 
   const partyOptions = useMemo(() => {
-    const opts: { id: string; label: string }[] = [];
-    suppliers.forEach((s) => opts.push({ id: s.id, label: `${s.name} (Supplier)` }));
-    customers.forEach((c) => opts.push({ id: c.id, label: `${c.name} (Customer)` }));
-    return opts;
-  }, [suppliers, customers]);
+    const set = new Set<string>();
+    bankTransactions.forEach((t) => {
+      if (t.partyName) set.add(t.partyName);
+    });
+    return Array.from(set)
+      .sort()
+      .map((name) => ({ id: name, label: name }));
+  }, [bankTransactions]);
 
   const ledgers = useMemo(() => {
     const targetAccounts =

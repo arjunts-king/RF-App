@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { useBank } from '../../context/BankContext';
-import { useData } from '../../context/DataContext';
 import { useAuth } from '../../context/AuthContext';
 import {
   BankAccount,
@@ -142,7 +141,6 @@ export const BankExcelImportView: React.FC<BankExcelImportViewProps> = ({ onNavi
     saveTransactionHead,
     isDateLocked,
   } = useBank();
-  const { suppliers, customers } = useData();
   const { permissions } = useAuth();
 
   const [importType, setImportType] = useState<'transactions' | 'accounts' | 'heads'>('transactions');
@@ -260,25 +258,9 @@ export const BankExcelImportView: React.FC<BankExcelImportViewProps> = ({ onNavi
           const rawParty = String(getCol(r, ['party', 'partyname', 'supplier', 'customer']) ?? '').trim();
           const narration = String(getCol(r, ['narration', 'description', 'particulars', 'remarks', 'notes']) ?? '').trim() || `${type} import`;
 
-          let partyType: 'Supplier' | 'Customer' | 'Other' | undefined;
-          let partyId: string | undefined;
-          let partyName: string | undefined;
-          if (rawParty) {
-            const sup = suppliers.find((s) => s.name.toLowerCase() === rawParty.toLowerCase() || s.code.toLowerCase() === rawParty.toLowerCase());
-            const cust = customers.find((c) => c.name.toLowerCase() === rawParty.toLowerCase() || c.code.toLowerCase() === rawParty.toLowerCase());
-            if (sup) {
-              partyType = 'Supplier';
-              partyId = sup.id;
-              partyName = sup.name;
-            } else if (cust) {
-              partyType = 'Customer';
-              partyId = cust.id;
-              partyName = cust.name;
-            } else {
-              partyType = 'Other';
-              partyName = rawParty;
-            }
-          }
+          const partyType: 'Supplier' | 'Customer' | 'Other' | undefined = rawParty ? 'Other' : undefined;
+          const partyId: string | undefined = undefined;
+          const partyName: string | undefined = rawParty || undefined;
 
           let status: ParsedTxnRow['status'] = 'ready';
           let issue = '';

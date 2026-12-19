@@ -2,17 +2,15 @@ import React, { createContext, useContext, useState, useEffect, useMemo, useCall
 import {
   BankAccount,
   BankAuditLog,
-  BankPaymentMode,
   BankRebuildReport,
   BankStatementLine,
   BankTransaction,
-  BankTransactionType,
   ChequeStatus,
+  PeriodCloseLock,
   RecurringTransactionTemplate,
   TransactionHead,
 } from '../types';
 import { useAuth } from './AuthContext';
-import { useData } from './DataContext';
 import { useFinancialYear } from './FinancialYearContext';
 import { useToast } from './ToastContext';
 import { getDbPrefixForFinancialYear } from '../utils/financialYear';
@@ -26,19 +24,18 @@ import {
 } from '../utils/bankCalculations';
 
 interface BankContextValue {
-  // Master data (bankAccounts comes from DataContext)
+  // Self-contained Bank & Transactions master data
   bankAccounts: BankAccount[];
   transactionHeads: TransactionHead[];
   bankTransactions: BankTransaction[];
   recurringTemplates: RecurringTransactionTemplate[];
   statementLines: BankStatementLine[];
   bankAuditLogs: BankAuditLog[];
-  autoPostEnabled: boolean;
-  setAutoPostEnabled: (enabled: boolean) => void;
+  bankPeriodLocks: PeriodCloseLock[];
   accountBalances: Record<string, number>;
   lastRebuildReport: BankRebuildReport | null;
 
-  // Bank Account actions (extending DataContext)
+  // Bank Account actions
   saveBankAccount: (
     data: Omit<BankAccount, 'id'>,
     editingId?: string
@@ -70,9 +67,6 @@ interface BankContextValue {
   updateChequeStatus: (id: string, chequeStatus: ChequeStatus, clearedDate?: string) => { success: boolean; message: string };
   postDraftTransaction: (id: string) => { success: boolean; message: string };
 
-  // Auto-posting sync
-  syncAutoPostedTransactions: (manualTrigger?: boolean) => { added: number; updated: number; voided: number };
-
   // Bank Reconciliation
   importStatementLines: (lines: BankStatementLine[]) => void;
   matchAndReconcile: (statementLineId: string, transactionId: string) => { success: boolean; message: string };
@@ -89,6 +83,8 @@ interface BankContextValue {
 
   // Period Lock & Rebuild
   isDateLocked: (dateStr: string) => boolean;
+  lockBankPeriod: (period: string, remarks?: string) => void;
+  unlockBankPeriod: (period: string, reason: string) => void;
   rebuildAndVerify: () => BankRebuildReport;
 
   // Bulk Import
@@ -122,14 +118,6 @@ function writeLS(key: string, value: unknown): void {
   void idbSet(key, value);
 }
 
-function mapPurchasePaymentMode(mode: string): BankPaymentMode {
-  if (mode === 'Cheque') return 'Cheque';
-  if (mode === 'Cash') return 'Cash';
-  if (mode === 'UPI') return 'UPI';
-  if (mode === 'RTGS/NEFT' || mode === 'Bank Transfer') return 'NEFT';
-  return 'NEFT';
-}
-
 function getNextTxnNo(txns: BankTransaction[]): string {
   const maxNum = txns.reduce((max, t) => {
     const m = t.transactionNo?.match(/TXN-(\d+)/i);
@@ -152,40 +140,30 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const { currentUser, permissions } = useAuth();
   const { activeFinancialYear } = useFinancialYear();
   const { showToast } = useToast();
-  const {
-    bankAccounts,
-    addBankAccount,
-    updateBankAccount,
-    deleteBankAccount,
-    toggleBankAccountActive,
-    purchases,
-    payments,
-    salesInvoices,
-    suppliers,
-    customers,
-    periodCloseLocks,
-    logAudit,
-  } = useData();
 
   const prefix = getDbPrefixForFinancialYear(activeFinancialYear);
 
   const keys = useMemo(
     () => ({
+      accounts: `${prefix}bank_module_accounts`,
       heads: `${prefix}bank_transaction_heads`,
       txns: `${prefix}bank_transactions`,
       recurring: `${prefix}bank_recurring_templates`,
       statements: `${prefix}bank_statement_lines`,
       audit: `${prefix}bank_audit_logs`,
-      autoPost: `${prefix}bank_autopost_enabled`,
+      periodLocks: `${prefix}bank_period_locks`,
     }),
     [prefix]
   );
 
+  const [bankAccounts, setBankAccounts] = useState<BankAccount[]>(() =>
+    readLS<BankAccount[]>(keys.accounts, [])
+  );
   const [transactionHeads, setTransactionHeads] = useState<TransactionHead[]>(() =>
     readLS<TransactionHead[]>(keys.heads, STARTER_TRANSACTION_HEADS)
   );
   const [bankTransactions, setBankTransactions] = useState<BankTransaction[]>(() =>
-    readLS<BankTransaction[]>(keys.txns, [])
+    readLS<BankTransaction[]>(keys.txns, []).filter((t) => !t.isAutoPosted)
   );
   const [recurringTemplates, setRecurringTemplates] = useState<RecurringTransactionTemplate[]>(() =>
     readLS<RecurringTransactionTemplate[]>(keys.recurring, [])
@@ -196,8 +174,8 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [bankAuditLogs, setBankAuditLogs] = useState<BankAuditLog[]>(() =>
     readLS<BankAuditLog[]>(keys.audit, [])
   );
-  const [autoPostEnabled, setAutoPostEnabledState] = useState<boolean>(() =>
-    readLS<boolean>(keys.autoPost, true)
+  const [bankPeriodLocks, setBankPeriodLocks] = useState<PeriodCloseLock[]>(() =>
+    readLS<PeriodCloseLock[]>(keys.periodLocks, [])
   );
   const [lastRebuildReport, setLastRebuildReport] = useState<BankRebuildReport | null>(null);
 
@@ -205,13 +183,17 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   useEffect(() => {
     let active = true;
     const load = async () => {
+      const lsAcc = readLS<BankAccount[] | null>(keys.accounts, null);
+      const idbAcc = lsAcc ?? (await idbGet<BankAccount[]>(keys.accounts));
+      if (active) setBankAccounts(idbAcc ?? []);
+
       const lsHeads = readLS<TransactionHead[] | null>(keys.heads, null);
       const idbHeads = lsHeads ?? (await idbGet<TransactionHead[]>(keys.heads));
       if (active) setTransactionHeads(idbHeads && idbHeads.length > 0 ? idbHeads : STARTER_TRANSACTION_HEADS);
 
       const lsTxns = readLS<BankTransaction[] | null>(keys.txns, null);
       const idbTxns = lsTxns ?? (await idbGet<BankTransaction[]>(keys.txns));
-      if (active) setBankTransactions(idbTxns ?? []);
+      if (active) setBankTransactions((idbTxns ?? []).filter((t) => !t.isAutoPosted));
 
       const lsRec = readLS<RecurringTransactionTemplate[] | null>(keys.recurring, null);
       const idbRec = lsRec ?? (await idbGet<RecurringTransactionTemplate[]>(keys.recurring));
@@ -225,7 +207,9 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       const idbAud = lsAud ?? (await idbGet<BankAuditLog[]>(keys.audit));
       if (active) setBankAuditLogs(idbAud ?? []);
 
-      setAutoPostEnabledState(readLS<boolean>(keys.autoPost, true));
+      const lsLocks = readLS<PeriodCloseLock[] | null>(keys.periodLocks, null);
+      const idbLocks = lsLocks ?? (await idbGet<PeriodCloseLock[]>(keys.periodLocks));
+      if (active) setBankPeriodLocks(idbLocks ?? []);
     };
     void load();
     return () => {
@@ -234,6 +218,10 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }, [keys]);
 
   // Persist changes
+  useEffect(() => {
+    writeLS(keys.accounts, bankAccounts);
+  }, [keys.accounts, bankAccounts]);
+
   useEffect(() => {
     writeLS(keys.heads, transactionHeads);
   }, [keys.heads, transactionHeads]);
@@ -254,13 +242,9 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     writeLS(keys.audit, bankAuditLogs);
   }, [keys.audit, bankAuditLogs]);
 
-  const setAutoPostEnabled = useCallback(
-    (enabled: boolean) => {
-      setAutoPostEnabledState(enabled);
-      writeLS(keys.autoPost, enabled);
-    },
-    [keys.autoPost]
-  );
+  useEffect(() => {
+    writeLS(keys.periodLocks, bankPeriodLocks);
+  }, [keys.periodLocks, bankPeriodLocks]);
 
   const appendBankAudit = useCallback(
     (entry: Omit<BankAuditLog, 'id' | 'timestamp' | 'userEmail' | 'userName' | 'userRole'>) => {
@@ -281,12 +265,67 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     (dateStr: string): boolean => {
       if (!dateStr) return false;
       const period = dateStr.slice(0, 7);
-      return periodCloseLocks.some((l) => l.period === period && l.status === 'locked');
+      return bankPeriodLocks.some((l) => l.period === period && l.status === 'locked');
     },
-    [periodCloseLocks]
+    [bankPeriodLocks]
   );
 
-  // Server-style computed account balances
+  const lockBankPeriod = (period: string, remarks?: string) => {
+    if (!permissions.canPeriodClose) return;
+    if (bankPeriodLocks.some((l) => l.period === period && l.status === 'locked')) {
+      showToast(`Period ${period} is already locked.`, 'info');
+      return;
+    }
+    const lock: PeriodCloseLock = {
+      id: `bpl-${Date.now()}`,
+      period,
+      closedAt: new Date().toISOString(),
+      closedBy: currentUser.email,
+      status: 'locked',
+      reconciliationPassed: true,
+      reconciliationVarianceValue: 0,
+      remarks: remarks || 'Locked from Bank & Transactions',
+    };
+    setBankPeriodLocks((prev) => [lock, ...prev]);
+    appendBankAudit({
+      action: 'PERIOD_LOCK',
+      entityType: 'PeriodLock',
+      entityId: period,
+      summary: `Locked period ${period}`,
+      reason: remarks,
+    });
+    showToast(`Period ${period} locked.`, 'success');
+  };
+
+  const unlockBankPeriod = (period: string, reason: string) => {
+    if (!permissions.isOwnerAdmin) {
+      showToast('Unauthorized: Only Owner/Admin can unlock a closed period.', 'error');
+      return;
+    }
+    setBankPeriodLocks((prev) =>
+      prev.map((l) =>
+        l.period === period && l.status === 'locked'
+          ? {
+              ...l,
+              status: 'unlocked',
+              unlockedAt: new Date().toISOString(),
+              unlockedBy: currentUser.email,
+              unlockReason: reason,
+            }
+          : l
+      )
+    );
+    appendBankAudit({
+      action: 'PERIOD_UNLOCK',
+      entityType: 'PeriodLock',
+      entityId: period,
+      summary: `Unlocked period ${period}`,
+      reason,
+    });
+    showToast(`Period ${period} unlocked by Admin.`, 'info');
+  };
+
+  // Computed account balances strictly from Bank & Transactions entries
   const accountBalances = useMemo(() => {
     const map: Record<string, number> = {};
     for (const acc of bankAccounts) {
@@ -294,261 +333,6 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
     return map;
   }, [bankAccounts, bankTransactions]);
-
-  // Idempotent Auto-Posting Sync from Purchase & Sales
-  const syncAutoPostedTransactions = useCallback(
-    (manualTrigger = false): { added: number; updated: number; voided: number } => {
-      if (!autoPostEnabled && !manualTrigger) {
-        return { added: 0, updated: 0, voided: 0 };
-      }
-
-      const supplierMap = new Map(suppliers.map((s) => [s.id, s]));
-      const customerMap = new Map(customers.map((c) => [c.id, c]));
-      const fallbackAccountId = bankAccounts[0]?.id || '';
-
-      interface DesiredAuto {
-        autoSourceKey: string;
-        date: string;
-        type: BankTransactionType;
-        bankAccountId: string;
-        headId: string;
-        amount: number;
-        paymentMode: BankPaymentMode;
-        reference: string;
-        partyType: 'Supplier' | 'Customer';
-        partyId: string;
-        partyName: string;
-        narration: string;
-        linkedRecordType: BankTransaction['linkedRecordType'];
-        linkedRecordId: string;
-        linkedRecordRef: string;
-        sourceTag: 'from Purchase' | 'from Sales';
-        status: 'Active' | 'Void';
-        voidReason?: string;
-      }
-
-      const desiredList: DesiredAuto[] = [];
-
-      // 1. Purchase standalone payments
-      const purchaseIdsWithStandalone = new Set<string>();
-      for (const pay of payments) {
-        if (pay.purchaseId) purchaseIdsWithStandalone.add(pay.purchaseId);
-        if (!pay.paidFromAccountId || pay.amount <= 0) continue;
-        const sup = supplierMap.get(pay.supplierId);
-        desiredList.push({
-          autoSourceKey: `pur-pay-${pay.id}`,
-          date: pay.paymentDate,
-          type: 'Payment',
-          bankAccountId: pay.paidFromAccountId,
-          headId: 'head-supplier-payments',
-          amount: Number(pay.amount),
-          paymentMode: mapPurchasePaymentMode(pay.paymentMode),
-          reference: pay.referenceNo || pay.paymentNo,
-          partyType: 'Supplier',
-          partyId: pay.supplierId,
-          partyName: sup?.name || 'Supplier',
-          narration: pay.notes || `Supplier payment ${pay.paymentNo}`,
-          linkedRecordType: 'PurchasePayment',
-          linkedRecordId: pay.id,
-          linkedRecordRef: pay.paymentNo,
-          sourceTag: 'from Purchase',
-          status: pay.isVoided ? 'Void' : 'Active',
-          voidReason: pay.voidReason,
-        });
-      }
-
-      // 2. Purchase direct payments (recorded on Purchase entry form)
-      for (const pur of purchases) {
-        const directAmt =
-          pur.directAmountPaid !== undefined
-            ? pur.directAmountPaid
-            : !purchaseIdsWithStandalone.has(pur.id)
-            ? pur.amountPaid
-            : 0;
-        if (!directAmt || directAmt <= 0 || !pur.paidFromAccountId) continue;
-        const sup = supplierMap.get(pur.supplierId);
-        desiredList.push({
-          autoSourceKey: `pur-direct-${pur.id}`,
-          date: pur.paymentDate || pur.purchaseDate,
-          type: 'Payment',
-          bankAccountId: pur.paidFromAccountId,
-          headId: 'head-supplier-payments',
-          amount: Number(directAmt),
-          paymentMode: 'NEFT',
-          reference: pur.purchaseId,
-          partyType: 'Supplier',
-          partyId: pur.supplierId,
-          partyName: sup?.name || 'Supplier',
-          narration: `Purchase payment at entry (${pur.purchaseId})`,
-          linkedRecordType: 'Purchase',
-          linkedRecordId: pur.id,
-          linkedRecordRef: pur.purchaseId,
-          sourceTag: 'from Purchase',
-          status: pur.isVoided ? 'Void' : 'Active',
-          voidReason: pur.voidReason,
-        });
-      }
-
-      // 3. Sales Realizations
-      for (const inv of salesInvoices) {
-        if (!inv.realizations || inv.realizations.length === 0) continue;
-        const cust = customerMap.get(inv.consigneeId);
-        for (const real of inv.realizations) {
-          const amtInr = Number(real.amountINR) || 0;
-          if (amtInr <= 0) continue;
-          const accId = real.bankAccountId || fallbackAccountId;
-          if (!accId) continue;
-          desiredList.push({
-            autoSourceKey: `sales-real-${inv.id}-${real.id}`,
-            date: real.settlementDate,
-            type: 'Receipt',
-            bankAccountId: accId,
-            headId: 'head-sales-realization',
-            amount: amtInr,
-            paymentMode: 'NEFT',
-            reference: real.bankRefNo || inv.invoiceNo,
-            partyType: 'Customer',
-            partyId: inv.consigneeId,
-            partyName: cust?.name || 'Customer',
-            narration: `Sales realization ${inv.invoiceNo}${real.paymentType ? ` (${real.paymentType})` : ''}`,
-            linkedRecordType: 'SalesRealization',
-            linkedRecordId: inv.id,
-            linkedRecordRef: inv.invoiceNo,
-            sourceTag: 'from Sales',
-            status: inv.isVoided ? 'Void' : 'Active',
-            voidReason: inv.voidReason,
-          });
-        }
-      }
-
-      let added = 0;
-      let updated = 0;
-      let voided = 0;
-
-      setBankTransactions((prev) => {
-        const next = [...prev];
-        const byAutoKey = new Map<string, number>();
-        next.forEach((t, idx) => {
-          if (t.isAutoPosted && t.autoSourceKey) {
-            byAutoKey.set(t.autoSourceKey, idx);
-          }
-        });
-
-        const desiredKeys = new Set<string>();
-
-        for (const d of desiredList) {
-          desiredKeys.add(d.autoSourceKey);
-          const existingIdx = byAutoKey.get(d.autoSourceKey);
-          if (existingIdx !== undefined) {
-            const cur = next[existingIdx];
-            const changed =
-              cur.date !== d.date ||
-              cur.amount !== d.amount ||
-              cur.bankAccountId !== d.bankAccountId ||
-              cur.reference !== d.reference ||
-              cur.partyId !== d.partyId ||
-              cur.partyName !== d.partyName ||
-              cur.status !== d.status ||
-              cur.voidReason !== d.voidReason ||
-              cur.narration !== d.narration;
-
-            if (changed) {
-              next[existingIdx] = {
-                ...cur,
-                date: d.date,
-                financialYear: deriveFinancialYear(d.date),
-                bankAccountId: d.bankAccountId,
-                amount: d.amount,
-                paymentMode: d.paymentMode,
-                reference: d.reference,
-                partyType: d.partyType,
-                partyId: d.partyId,
-                partyName: d.partyName,
-                narration: d.narration,
-                status: d.status,
-                voidReason: d.voidReason,
-                ledgerEntries: buildDoubleEntryLines(cur.id, d.type, d.bankAccountId, d.headId, undefined, d.amount),
-                updatedAt: new Date().toISOString(),
-              };
-              updated += 1;
-            }
-          } else if (d.status === 'Active') {
-            const id = `btxn-auto-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-            const transactionNo = getNextTxnNo(next);
-            const newTxn: BankTransaction = {
-              id,
-              transactionNo,
-              date: d.date,
-              financialYear: deriveFinancialYear(d.date),
-              type: d.type,
-              bankAccountId: d.bankAccountId,
-              headId: d.headId,
-              amount: d.amount,
-              paymentMode: d.paymentMode,
-              reference: d.reference,
-              partyType: d.partyType,
-              partyId: d.partyId,
-              partyName: d.partyName,
-              narration: d.narration,
-              linkedRecordType: d.linkedRecordType,
-              linkedRecordId: d.linkedRecordId,
-              linkedRecordRef: d.linkedRecordRef,
-              sourceTag: d.sourceTag,
-              isAutoPosted: true,
-              autoSourceKey: d.autoSourceKey,
-              reconciled: false,
-              status: 'Active',
-              ledgerEntries: buildDoubleEntryLines(id, d.type, d.bankAccountId, d.headId, undefined, d.amount),
-              createdBy: 'system-auto-sync',
-              createdAt: new Date().toISOString(),
-            };
-            next.push(newTxn);
-            added += 1;
-          }
-        }
-
-        // Void auto-posted entries whose source was deleted
-        for (let i = 0; i < next.length; i++) {
-          const t = next[i];
-          if (t.isAutoPosted && t.autoSourceKey && !desiredKeys.has(t.autoSourceKey) && t.status === 'Active') {
-            next[i] = {
-              ...t,
-              status: 'Void',
-              voidReason: 'Source record removed or voided in source module',
-              voidedAt: new Date().toISOString(),
-              voidedBy: 'system-auto-sync',
-            };
-            voided += 1;
-          }
-        }
-
-        if (added === 0 && updated === 0 && voided === 0) {
-          return prev;
-        }
-        return next;
-      });
-
-      if (manualTrigger) {
-        appendBankAudit({
-          action: 'SYNC',
-          entityType: 'System',
-          entityId: 'auto-post-sync',
-          summary: `Auto-posting sync completed: ${added} added, ${updated} updated, ${voided} voided.`,
-        });
-        showToast(`Sync complete: ${added} added, ${updated} updated, ${voided} reversed.`, 'success');
-      }
-
-      return { added, updated, voided };
-    },
-    [autoPostEnabled, bankAccounts, customers, payments, purchases, salesInvoices, suppliers, appendBankAudit, showToast]
-  );
-
-  // Run auto-posting sync whenever source data changes
-  useEffect(() => {
-    if (autoPostEnabled) {
-      syncAutoPostedTransactions(false);
-    }
-  }, [autoPostEnabled, syncAutoPostedTransactions]);
 
   // Bank Account CRUD
   const saveBankAccount = (
@@ -570,7 +354,7 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     if (editingId) {
       const existing = bankAccounts.find((a) => a.id === editingId);
-      updateBankAccount(editingId, data);
+      setBankAccounts((prev) => prev.map((a) => (a.id === editingId ? { ...a, ...data } : a)));
       appendBankAudit({
         action: 'EDIT',
         entityType: 'BankAccount',
@@ -584,14 +368,15 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       return { success: true, message: 'Bank account updated.' };
     }
 
-    addBankAccount(data);
+    const newAcc: BankAccount = { ...data, id: `bacc-${Date.now()}-${Math.random().toString(36).slice(2, 5)}` };
+    setBankAccounts((prev) => [...prev, newAcc]);
     appendBankAudit({
       action: 'CREATE',
       entityType: 'BankAccount',
-      entityId: data.code,
+      entityId: newAcc.id,
       entityRef: data.code,
       summary: `Created bank account ${data.name} (${data.code})`,
-      newValues: data,
+      newValues: newAcc,
     });
     showToast(`Bank account "${data.name}" created.`, 'success');
     return { success: true, message: 'Bank account created.' };
@@ -606,14 +391,10 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const acc = bankAccounts.find((a) => a.id === id);
     if (!acc) return { success: false, action: 'blocked', message: 'Account not found.' };
 
-    const hasTxns =
-      bankTransactions.some((t) => t.bankAccountId === id || t.toAccountId === id) ||
-      payments.some((p) => p.paidFromAccountId === id) ||
-      purchases.some((p) => p.paidFromAccountId === id) ||
-      salesInvoices.some((inv) => inv.realizations?.some((r) => r.bankAccountId === id));
+    const hasTxns = bankTransactions.some((t) => t.bankAccountId === id || t.toAccountId === id);
 
     if (hasTxns) {
-      updateBankAccount(id, { active: false });
+      setBankAccounts((prev) => prev.map((a) => (a.id === id ? { ...a, active: false } : a)));
       appendBankAudit({
         action: 'EDIT',
         entityType: 'BankAccount',
@@ -630,7 +411,7 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
 
     if (!permissions.canDeleteBankTransactions) {
-      updateBankAccount(id, { active: false });
+      setBankAccounts((prev) => prev.map((a) => (a.id === id ? { ...a, active: false } : a)));
       return {
         success: true,
         action: 'deactivated',
@@ -638,25 +419,22 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       };
     }
 
-    const res = deleteBankAccount(id);
-    if (res.success) {
-      appendBankAudit({
-        action: 'DELETE',
-        entityType: 'BankAccount',
-        entityId: id,
-        entityRef: acc.code,
-        summary: `Permanently deleted unused bank account ${acc.name} (${acc.code})`,
-      });
-      showToast(`Bank account "${acc.name}" deleted.`, 'success');
-      return { success: true, action: 'deleted', message: 'Account deleted.' };
-    }
-    return { success: false, action: 'blocked', message: res.message || 'Could not delete account.' };
+    setBankAccounts((prev) => prev.filter((a) => a.id !== id));
+    appendBankAudit({
+      action: 'DELETE',
+      entityType: 'BankAccount',
+      entityId: id,
+      entityRef: acc.code,
+      summary: `Permanently deleted unused bank account ${acc.name} (${acc.code})`,
+    });
+    showToast(`Bank account "${acc.name}" deleted.`, 'success');
+    return { success: true, action: 'deleted', message: 'Account deleted.' };
   };
 
   const toggleBankAccountStatus = (id: string) => {
     if (!permissions.canManageBankAccounts) return;
     const acc = bankAccounts.find((a) => a.id === id);
-    toggleBankAccountActive(id);
+    setBankAccounts((prev) => prev.map((a) => (a.id === id ? { ...a, active: !a.active } : a)));
     if (acc) {
       appendBankAudit({
         action: 'EDIT',
@@ -707,7 +485,7 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     const newHead: TransactionHead = {
       ...data,
-      id: `head-${Date.now()}`,
+      id: `head-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
       createdAt: now,
       updatedAt: now,
     };
@@ -834,7 +612,6 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       summary: `${locked ? '[LOCKED PERIOD OVERRIDE] ' : ''}Created ${data.type} ${transactionNo} for ₹${data.amount.toLocaleString('en-IN')}`,
       newValues: newTxn,
     });
-    logAudit('CREATE', 'BankTransaction', transactionNo, { newValues: { type: data.type, amount: data.amount, date: data.date } });
 
     showToast(`Transaction ${transactionNo} recorded.`, 'success');
     return { success: true, message: `Transaction ${transactionNo} recorded.`, transaction: newTxn };
@@ -843,9 +620,6 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const updateBankTransaction: BankContextValue['updateBankTransaction'] = (id, updates) => {
     const existing = bankTransactions.find((t) => t.id === id);
     if (!existing) return { success: false, message: 'Transaction not found.' };
-    if (existing.isAutoPosted) {
-      return { success: false, message: `Auto-posted entry (${existing.sourceTag}) is read-only. Edit it at its source module.` };
-    }
     if (!permissions.canCreateEditBankTransactions) {
       return { success: false, message: 'Unauthorized.' };
     }
@@ -904,9 +678,6 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
     const existing = bankTransactions.find((t) => t.id === id);
     if (!existing) return { success: false, message: 'Transaction not found.' };
-    if (existing.isAutoPosted) {
-      return { success: false, message: `Auto-posted entry (${existing.sourceTag}) must be voided at its source.` };
-    }
     const locked = isDateLocked(existing.date);
     if (locked && !permissions.isOwnerAdmin) {
       return { success: false, message: `Period ${existing.date.slice(0, 7)} is locked. Only Owner/Admin can void.` };
@@ -933,7 +704,6 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       summary: `Voided ${existing.transactionNo} (₹${existing.amount.toLocaleString('en-IN')})`,
       reason: reason.trim(),
     });
-    logAudit('VOID', 'BankTransaction', existing.transactionNo, { changeReason: reason.trim() });
     showToast(`Transaction ${existing.transactionNo} voided.`, 'info');
     return { success: true, message: 'Transaction voided.' };
   };
@@ -944,9 +714,6 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
     const existing = bankTransactions.find((t) => t.id === id);
     if (!existing) return { success: false, message: 'Transaction not found.' };
-    if (existing.isAutoPosted) {
-      return { success: false, message: 'Auto-posted transactions cannot be deleted here; delete or void at source.' };
-    }
     setBankTransactions((prev) => prev.filter((t) => t.id !== id));
     appendBankAudit({
       action: 'DELETE',
@@ -957,7 +724,6 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       reason: reason.trim() || 'Admin permanent deletion',
       oldValues: existing,
     });
-    logAudit('DELETE', 'BankTransaction', existing.transactionNo, { changeReason: reason.trim() });
     showToast(`Transaction ${existing.transactionNo} permanently deleted.`, 'success');
     return { success: true, message: 'Transaction permanently deleted.' };
   };
@@ -1294,9 +1060,6 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         entityId: 'bulk-import',
         summary: `Bulk imported ${imported} bank transaction(s)${skipped > 0 ? ` (${skipped} skipped)` : ''}`,
       });
-      logAudit('CREATE', 'BankTransaction', `BULK (${imported})`, {
-        changeReason: `Imported ${imported} bank transactions from Excel/CSV`,
-      });
     }
 
     const msg = `Imported ${imported} transaction(s)${skipped > 0 ? `, ${skipped} skipped` : ''}.`;
@@ -1313,8 +1076,7 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         recurringTemplates,
         statementLines,
         bankAuditLogs,
-        autoPostEnabled,
-        setAutoPostEnabled,
+        bankPeriodLocks,
         accountBalances,
         lastRebuildReport,
         saveBankAccount,
@@ -1329,7 +1091,6 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         permanentlyDeleteBankTransaction,
         updateChequeStatus,
         postDraftTransaction,
-        syncAutoPostedTransactions,
         importStatementLines,
         matchAndReconcile,
         toggleTransactionReconciled,
@@ -1338,6 +1099,8 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         deleteRecurringTemplate,
         generateDueRecurringDrafts,
         isDateLocked,
+        lockBankPeriod,
+        unlockBankPeriod,
         rebuildAndVerify,
         bulkImportBankTransactions,
       }}

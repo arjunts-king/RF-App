@@ -36,7 +36,7 @@ export const STARTER_TRANSACTION_HEADS: TransactionHead[] = [
     group: 'Supplier Payments',
     nature: 'Payment',
     active: true,
-    notes: 'Raw catch & supplier settlements (auto-linked with Purchase module)',
+    notes: 'Raw catch & supplier settlements',
     isSystem: true,
   },
   {
@@ -46,7 +46,7 @@ export const STARTER_TRANSACTION_HEADS: TransactionHead[] = [
     group: 'Sales Realization',
     nature: 'Receipt',
     active: true,
-    notes: 'Export & domestic invoice realizations (auto-linked with Sales module)',
+    notes: 'Export & domestic sales realizations',
     isSystem: true,
   },
   {

@@ -123,7 +123,7 @@ export const BankAccountsManager: React.FC = () => {
             <h1 className="text-xl font-black text-ink-900 tracking-tight">Bank & Cash Accounts Master</h1>
           </div>
           <p className="text-xs text-ink-500 font-medium mt-1">
-            Shared with Purchase module&apos;s &quot;Paid From Account&quot; — Cash accounts are treated identically to bank accounts
+            Manage bank, overdraft, cash credit &amp; cash accounts — Cash accounts are treated identically to bank accounts
           </p>
         </div>
 

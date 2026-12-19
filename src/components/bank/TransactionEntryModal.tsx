@@ -1,7 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Modal } from '../common/Modal';
 import { useBank } from '../../context/BankContext';
-import { useData } from '../../context/DataContext';
 import {
   BankPaymentMode,
   BankTransaction,
@@ -35,7 +34,6 @@ export const TransactionEntryModal: React.FC<TransactionEntryModalProps> = ({
     updateBankTransaction,
     isDateLocked,
   } = useBank();
-  const { suppliers, customers, purchases, salesInvoices } = useData();
 
   const activeAccounts = useMemo(() => bankAccounts.filter((a) => a.active), [bankAccounts]);
 
@@ -47,12 +45,9 @@ export const TransactionEntryModal: React.FC<TransactionEntryModalProps> = ({
   const [amount, setAmount] = useState('');
   const [paymentMode, setPaymentMode] = useState<BankPaymentMode>('NEFT');
   const [reference, setReference] = useState('');
-  const [partyType, setPartyType] = useState<'Supplier' | 'Customer' | 'Other'>('Supplier');
-  const [partyId, setPartyId] = useState('');
+  const [partyType, setPartyType] = useState<'Supplier' | 'Customer' | 'Other'>('Other');
   const [partyName, setPartyName] = useState('');
   const [narration, setNarration] = useState('');
-  const [linkedRecordType, setLinkedRecordType] = useState<'' | 'Purchase' | 'SalesInvoice'>('');
-  const [linkedRecordId, setLinkedRecordId] = useState('');
   const [clearedDate, setClearedDate] = useState('');
   const [chequeDate, setChequeDate] = useState('');
   const [chequeStatus, setChequeStatus] = useState<ChequeStatus>('Issued');
@@ -71,16 +66,9 @@ export const TransactionEntryModal: React.FC<TransactionEntryModalProps> = ({
       setAmount(String(editingTransaction.amount));
       setPaymentMode(editingTransaction.paymentMode);
       setReference(editingTransaction.reference || '');
-      setPartyType(editingTransaction.partyType || 'Supplier');
-      setPartyId(editingTransaction.partyId || '');
+      setPartyType(editingTransaction.partyType || 'Other');
       setPartyName(editingTransaction.partyName || '');
       setNarration(editingTransaction.narration || '');
-      setLinkedRecordType(
-        editingTransaction.linkedRecordType === 'Purchase' || editingTransaction.linkedRecordType === 'SalesInvoice'
-          ? editingTransaction.linkedRecordType
-          : ''
-      );
-      setLinkedRecordId(editingTransaction.linkedRecordId || '');
       setClearedDate(editingTransaction.clearedDate || '');
       setChequeDate(editingTransaction.chequeDate || '');
       setChequeStatus(editingTransaction.chequeStatus || 'Issued');
@@ -94,12 +82,9 @@ export const TransactionEntryModal: React.FC<TransactionEntryModalProps> = ({
       setAmount('');
       setPaymentMode('NEFT');
       setReference('');
-      setPartyType('Supplier');
-      setPartyId('');
+      setPartyType('Other');
       setPartyName('');
       setNarration('');
-      setLinkedRecordType('');
-      setLinkedRecordId('');
       setClearedDate('');
       setChequeDate('');
       setChequeStatus('Issued');
@@ -182,17 +167,6 @@ export const TransactionEntryModal: React.FC<TransactionEntryModalProps> = ({
     });
   };
 
-  const handlePartySelect = (selectedId: string) => {
-    setPartyId(selectedId);
-    if (partyType === 'Supplier') {
-      const s = suppliers.find((x) => x.id === selectedId);
-      setPartyName(s?.name || '');
-    } else if (partyType === 'Customer') {
-      const c = customers.find((x) => x.id === selectedId);
-      setPartyName(c?.name || '');
-    }
-  };
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -214,13 +188,6 @@ export const TransactionEntryModal: React.FC<TransactionEntryModalProps> = ({
       return;
     }
 
-    let linkedRef: string | undefined;
-    if (linkedRecordType === 'Purchase' && linkedRecordId) {
-      linkedRef = purchases.find((p) => p.id === linkedRecordId)?.purchaseId;
-    } else if (linkedRecordType === 'SalesInvoice' && linkedRecordId) {
-      linkedRef = salesInvoices.find((inv) => inv.id === linkedRecordId)?.invoiceNo;
-    }
-
     const payload = {
       date,
       type,
@@ -231,12 +198,8 @@ export const TransactionEntryModal: React.FC<TransactionEntryModalProps> = ({
       paymentMode,
       reference: reference.trim() || undefined,
       partyType: partyName.trim() ? partyType : undefined,
-      partyId: partyId || undefined,
       partyName: partyName.trim() || undefined,
       narration: narration.trim() || `${type} entry`,
-      linkedRecordType: linkedRecordType || undefined,
-      linkedRecordId: linkedRecordId || undefined,
-      linkedRecordRef: linkedRef,
       attachments,
       clearedDate: clearedDate || undefined,
       chequeDate: paymentMode === 'Cheque' ? chequeDate || date : undefined,
@@ -463,18 +426,14 @@ export const TransactionEntryModal: React.FC<TransactionEntryModalProps> = ({
           </div>
         )}
 
-        {/* Party & Linked Record */}
+        {/* Party (Optional, self-contained) */}
         {type !== 'Transfer' && (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Party Type (Optional)</label>
               <select
                 value={partyType}
-                onChange={(e) => {
-                  setPartyType(e.target.value as 'Supplier' | 'Customer' | 'Other');
-                  setPartyId('');
-                  setPartyName('');
-                }}
+                onChange={(e) => setPartyType(e.target.value as 'Supplier' | 'Customer' | 'Other')}
                 className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white"
               >
                 <option value="Supplier">Supplier</option>
@@ -485,78 +444,16 @@ export const TransactionEntryModal: React.FC<TransactionEntryModalProps> = ({
 
             <div className="md:col-span-2">
               <label className="block text-xs font-bold text-slate-700 mb-1">Party Name</label>
-              {partyType === 'Other' ? (
-                <input
-                  type="text"
-                  value={partyName}
-                  onChange={(e) => setPartyName(e.target.value)}
-                  placeholder="Enter vendor, landlord, utility or staff name"
-                  className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white"
-                />
-              ) : (
-                <select
-                  value={partyId}
-                  onChange={(e) => handlePartySelect(e.target.value)}
-                  className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white"
-                >
-                  <option value="">-- Optional {partyType} --</option>
-                  {(partyType === 'Supplier' ? suppliers : customers).map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} ({p.code})
-                    </option>
-                  ))}
-                </select>
-              )}
+              <input
+                type="text"
+                value={partyName}
+                onChange={(e) => setPartyName(e.target.value)}
+                placeholder="Enter party, vendor, customer, or staff name"
+                className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white"
+              />
             </div>
           </div>
         )}
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">Link to Purchase / Sales (Optional)</label>
-            <select
-              value={linkedRecordType}
-              onChange={(e) => {
-                setLinkedRecordType(e.target.value as '' | 'Purchase' | 'SalesInvoice');
-                setLinkedRecordId('');
-              }}
-              className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white"
-            >
-              <option value="">No Linked Record</option>
-              <option value="Purchase">Purchase Record</option>
-              <option value="SalesInvoice">Sales Invoice</option>
-            </select>
-          </div>
-          {linkedRecordType && (
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Select {linkedRecordType}</label>
-              <select
-                value={linkedRecordId}
-                onChange={(e) => setLinkedRecordId(e.target.value)}
-                className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white"
-              >
-                <option value="">Select...</option>
-                {linkedRecordType === 'Purchase'
-                  ? purchases
-                      .filter((p) => !p.isVoided)
-                      .slice(0, 100)
-                      .map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.purchaseId} · {p.purchaseDate} · ₹{p.totalCost.toLocaleString('en-IN')}
-                        </option>
-                      ))
-                  : salesInvoices
-                      .filter((s) => !s.isVoided)
-                      .slice(0, 100)
-                      .map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.invoiceNo} · {s.invoiceDate}
-                        </option>
-                      ))}
-              </select>
-            </div>
-          )}
-        </div>
 
         <div>
           <label className="block text-xs font-bold text-slate-700 mb-1">Narration *</label>
