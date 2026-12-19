@@ -302,7 +302,7 @@ export function generateTransactionHeadLedger(
 
   for (const t of matchingTxns) {
     const acc = accountsMap.get(t.bankAccountId);
-    const bankAccountName = acc ? `${acc.name} (${acc.code})` : t.bankAccountId;
+    const bankAccountName = acc ? acc.name : t.bankAccountId;
     const paymentAmount = t.type === 'Payment' ? Number(t.amount) : 0;
     const receiptAmount = t.type === 'Receipt' ? Number(t.amount) : 0;
     const netAmount = Number((receiptAmount - paymentAmount).toFixed(2));
@@ -801,8 +801,8 @@ export function generateAccountWiseLedger(
     rows.push({
       transaction: t,
       date: t.date,
-      bankAccountName: bankAcc ? `${bankAcc.name} (${bankAcc.code})` : t.bankAccountId,
-      headName: head ? head.name : '',
+      bankAccountName: bankAcc ? bankAcc.name : t.bankAccountId,
+      headName: head ? head.name : t.headName || '',
       reference: t.reference || t.transactionNo,
       narration: t.narration,
       debitAmount,

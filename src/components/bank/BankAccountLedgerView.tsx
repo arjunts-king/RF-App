@@ -3,7 +3,7 @@ import { useBank } from '../../context/BankContext';
 import { useData } from '../../context/DataContext';
 import { useFinancialYear } from '../../context/FinancialYearContext';
 import { BankPaymentMode, BankTransaction } from '../../types';
-import { generateBankAccountLedger, maskAccountNumber } from '../../utils/bankCalculations';
+import { generateBankAccountLedger } from '../../utils/bankCalculations';
 import { exportBankAccountLedgerExcel, printBankAccountLedgerPDF } from '../../utils/exportBankStatements';
 import { TransactionVoucherModal } from './TransactionVoucherModal';
 import { BookOpen, Download, Printer } from 'lucide-react';
@@ -182,10 +182,10 @@ export const BankAccountLedgerView: React.FC = () => {
             <div className="p-4 bg-slate-50/80 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-sm font-black text-slate-900">
-                  {l.account.name} ({l.account.code}) — {l.account.bank}
+                  {l.account.name}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  {l.account.accountType} · {maskAccountNumber(l.account.accountNumber)} · Period: {periodLabel}
+                  Period: {periodLabel}
                 </p>
               </div>
               <div className="flex flex-wrap gap-4 text-xs">

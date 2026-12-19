@@ -13,15 +13,12 @@ function fmtINR(val: number): string {
   return `₹${(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-function openPrintWindow(title: string, htmlBody: string, business?: BusinessSettings) {
+function openPrintWindow(title: string, htmlBody: string, _business?: BusinessSettings) {
   const win = window.open('', '_blank', 'width=1050,height=800');
   if (!win) {
     window.print();
     return;
   }
-  const companyName = business?.businessName || 'Coastal Marine Exports';
-  const gstin = business?.gstin ? `GSTIN: ${business.gstin}` : '';
-  const address = business?.address || '';
 
   win.document.write(`<!DOCTYPE html>
 <html>
@@ -31,16 +28,8 @@ function openPrintWindow(title: string, htmlBody: string, business?: BusinessSet
   <style>
     * { box-sizing: border-box; }
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; margin: 24px; font-size: 12px; }
-    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #e11d48; padding-bottom: 12px; margin-bottom: 16px; }
-    .company { font-size: 18px; font-weight: 800; color: #0f172a; }
-    .meta { font-size: 11px; color: #475569; margin-top: 2px; }
-    .doc-title { text-align: right; }
-    .doc-title h1 { margin: 0; font-size: 16px; font-weight: 800; color: #e11d48; text-transform: uppercase; }
-    .doc-title p { margin: 2px 0 0; font-size: 11px; color: #64748b; }
-    .summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
-    .summary-card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; background: #f8fafc; }
-    .summary-card .label { font-size: 10px; text-transform: uppercase; color: #64748b; font-weight: 700; }
-    .summary-card .val { font-size: 14px; font-weight: 800; color: #0f172a; margin-top: 2px; }
+    .header { border-bottom: 2px solid #e11d48; padding-bottom: 8px; margin-bottom: 16px; }
+    .header h1 { margin: 0; font-size: 16px; font-weight: 800; color: #0f172a; }
     table { width: 100%; border-collapse: collapse; margin-top: 8px; }
     th { background: #f1f5f9; color: #334155; font-size: 10px; text-transform: uppercase; text-align: left; padding: 7px 8px; border-bottom: 1.5px solid #cbd5e1; }
     td { padding: 6px 8px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
@@ -48,7 +37,6 @@ function openPrintWindow(title: string, htmlBody: string, business?: BusinessSet
     .out { color: #be123c; font-weight: 600; }
     .in { color: #047857; font-weight: 600; }
     .tfoot-row td { background: #f8fafc; font-weight: 800; border-top: 2px solid #94a3b8; }
-    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 700; background: #f1f5f9; }
     @media print {
       body { margin: 10mm; }
       .no-print { display: none; }
@@ -57,14 +45,7 @@ function openPrintWindow(title: string, htmlBody: string, business?: BusinessSet
 </head>
 <body>
   <div class="header">
-    <div>
-      <div class="company">${companyName}</div>
-      <div class="meta">${address} ${gstin ? `· ${gstin}` : ''}</div>
-    </div>
-    <div class="doc-title">
-      <h1>${title}</h1>
-      <p>Generated on ${new Date().toLocaleString('en-IN')}</p>
-    </div>
+    <h1>${title}</h1>
   </div>
   ${htmlBody}
   <script>
@@ -93,7 +74,7 @@ export function exportBankAccountLedgerExcel(
 
     const rows: any[][] = [
       ['Total', '', '', l.totalOut, l.totalIn],
-      [`${l.account.name} ${l.account.accountNumber || l.account.code}`],
+      [l.account.name],
       ['Date', 'Transaction Head Account', 'Account', 'Dr', 'Cr'],
     ];
 
@@ -139,7 +120,7 @@ export function printBankAccountLedgerPDF(
 
       return `
       <div style="margin-bottom: 28px; page-break-inside: avoid;">
-        <h2 style="margin: 0 0 6px; font-size: 14px;">${l.account.name} ${l.account.accountNumber || l.account.code}</h2>
+        <h2 style="margin: 0 0 6px; font-size: 14px;">${l.account.name}</h2>
         <div style="font-size: 11px; color: #64748b; margin-bottom: 8px;">Period: ${periodLabel} · Opening: ${fmtINR(l.openingBalance)} · Closing: ${fmtINR(l.closingBalance)}</div>
         <table>
           <thead>
@@ -179,7 +160,7 @@ export function exportTransactionHeadLedgerExcel(
     rows.push([
       r.date,
       r.bankAccountName,
-      r.partyDisplay || r.narration || '',
+      r.partyDisplay || r.transaction.partyName || r.narration || '',
       r.paymentAmount || '',
       r.receiptAmount || '',
     ]);
@@ -216,7 +197,7 @@ export function printTransactionHeadLedgerPDF(
     <tr>
       <td>${r.date}</td>
       <td>${r.bankAccountName}</td>
-      <td>${r.partyDisplay || r.narration || ''}</td>
+      <td>${r.partyDisplay || r.transaction.partyName || r.narration || ''}</td>
       <td class="num out">${r.paymentAmount > 0 ? r.paymentAmount.toLocaleString('en-IN') : ''}</td>
       <td class="num in">${r.receiptAmount > 0 ? r.receiptAmount.toLocaleString('en-IN') : ''}</td>
     </tr>`
@@ -356,15 +337,15 @@ export function exportAccountWiseLedgerExcel(
 
     const rows: any[][] = [
       ['Total', '', '', l.totalDebit, l.totalCredit],
-      [`${l.account.name} (${l.account.code}) — ${l.account.category}`],
-      ['Date', 'Bank Account', 'Account', 'Dr', 'Cr'],
+      [l.account.name],
+      ['Date', 'Bank Account', 'Transaction Head Account', 'Dr', 'Cr'],
     ];
 
     for (const r of l.rows) {
       rows.push([
         r.date,
         r.bankAccountName,
-        r.narration,
+        r.headName || '',
         r.debitAmount || '',
         r.creditAmount || '',
       ]);
@@ -391,7 +372,7 @@ export function printAccountWiseLedgerPDF(
         <tr>
           <td>${r.date}</td>
           <td>${r.bankAccountName}</td>
-          <td>${r.narration}</td>
+          <td>${r.headName || ''}</td>
           <td class="num out">${r.debitAmount > 0 ? r.debitAmount.toLocaleString('en-IN') : ''}</td>
           <td class="num in">${r.creditAmount > 0 ? r.creditAmount.toLocaleString('en-IN') : ''}</td>
         </tr>`
@@ -400,12 +381,12 @@ export function printAccountWiseLedgerPDF(
 
       return `
       <div style="margin-bottom: 28px; page-break-inside: avoid;">
-        <h2 style="margin: 0 0 6px; font-size: 14px;">${l.account.name} (${l.account.code}) — ${l.account.category}</h2>
+        <h2 style="margin: 0 0 6px; font-size: 14px;">${l.account.name}</h2>
         <div style="font-size: 11px; color: #64748b; margin-bottom: 8px;">Period: ${periodLabel} · Opening: ${fmtINR(l.openingBalance)} · Closing: ${fmtINR(l.closingBalance)}</div>
         <table>
           <thead>
             <tr>
-              <th>Date</th><th>Bank Account</th><th>Account</th><th class="num">Dr</th><th class="num">Cr</th>
+              <th>Date</th><th>Bank Account</th><th>Transaction Head Account</th><th class="num">Dr</th><th class="num">Cr</th>
             </tr>
           </thead>
           <tbody>

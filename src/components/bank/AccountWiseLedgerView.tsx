@@ -225,11 +225,8 @@ export const AccountWiseLedgerView: React.FC = () => {
               <div>
                 <div className="flex items-center gap-2">
                   <h2 className="text-sm font-black text-slate-900">
-                    {l.account.name} ({l.account.code})
+                    {l.account.name}
                   </h2>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">
-                    {l.account.category}
-                  </span>
                   {!l.account.active && (
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
                       Inactive
@@ -287,7 +284,7 @@ export const AccountWiseLedgerView: React.FC = () => {
                   <tr>
                     <th className="py-2.5 px-3 text-left">Date</th>
                     <th className="py-2.5 px-3 text-left">Bank Account</th>
-                    <th className="py-2.5 px-3 text-left">Account</th>
+                    <th className="py-2.5 px-3 text-left">Transaction Head Account</th>
                     <th className="py-2.5 px-3 text-right">Dr</th>
                     <th className="py-2.5 px-3 text-right">Cr</th>
                   </tr>
@@ -308,7 +305,7 @@ export const AccountWiseLedgerView: React.FC = () => {
                       >
                         <td className="py-2 px-3 whitespace-nowrap text-slate-600">{r.date}</td>
                         <td className="py-2 px-3 font-semibold text-slate-800">{r.bankAccountName}</td>
-                        <td className="py-2 px-3 text-slate-600">{r.transaction.partyName || r.narration || ''}</td>
+                        <td className="py-2 px-3 text-slate-600">{r.headName}</td>
                         <td className="py-2 px-3 text-right font-mono font-bold text-rose-700">
                           {r.debitAmount > 0 ? r.debitAmount.toLocaleString('en-IN') : ''}
                         </td>
