@@ -6,6 +6,7 @@ import {
   BankStatementLine,
   BankTransaction,
   ChequeStatus,
+  LedgerAccount,
   PeriodCloseLock,
   RecurringTransactionTemplate,
   TransactionHead,
@@ -20,13 +21,13 @@ import {
   computeAccountBalance,
   deriveFinancialYear,
   runBankRebuildVerification,
-  STARTER_TRANSACTION_HEADS,
 } from '../utils/bankCalculations';
 
 interface BankContextValue {
   // Self-contained Bank & Transactions master data
   bankAccounts: BankAccount[];
   transactionHeads: TransactionHead[];
+  ledgerAccounts: LedgerAccount[];
   bankTransactions: BankTransaction[];
   recurringTemplates: RecurringTransactionTemplate[];
   statementLines: BankStatementLine[];
@@ -50,6 +51,13 @@ interface BankContextValue {
   ) => { success: boolean; message: string };
   removeOrDeactivateTransactionHead: (id: string) => { success: boolean; action: 'deleted' | 'deactivated' | 'blocked'; message: string };
   toggleTransactionHeadActive: (id: string) => void;
+
+  // Ledger Account (Account Wise Ledger) actions
+  saveLedgerAccount: (
+    data: Omit<LedgerAccount, 'id' | 'createdAt' | 'updatedAt'>,
+    editingId?: string
+  ) => { success: boolean; message: string; account?: LedgerAccount };
+  deleteOrDeactivateLedgerAccount: (id: string) => { success: boolean; action: 'deleted' | 'deactivated' | 'blocked'; message: string };
 
   // Transaction actions
   addBankTransaction: (
@@ -147,6 +155,7 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     () => ({
       accounts: `${prefix}bank_module_accounts`,
       heads: `${prefix}bank_transaction_heads`,
+      ledgerAccounts: `${prefix}bank_ledger_accounts`,
       txns: `${prefix}bank_transactions`,
       recurring: `${prefix}bank_recurring_templates`,
       statements: `${prefix}bank_statement_lines`,
@@ -156,14 +165,35 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     [prefix]
   );
 
+const LEGACY_STARTER_HEAD_IDS = new Set([
+  'head-supplier-payments',
+  'head-sales-realization',
+  'head-salaries-wages',
+  'head-rent',
+  'head-electricity-utilities',
+  'head-freight-transport',
+  'head-bank-charges',
+  'head-loan-repayment',
+  'head-interest',
+  'head-gst-taxes',
+  'head-drawings',
+  'head-other-income',
+  'head-other-expenses',
+]);
+
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>(() =>
     readLS<BankAccount[]>(keys.accounts, [])
   );
-  const [transactionHeads, setTransactionHeads] = useState<TransactionHead[]>(() =>
-    readLS<TransactionHead[]>(keys.heads, STARTER_TRANSACTION_HEADS)
-  );
   const [bankTransactions, setBankTransactions] = useState<BankTransaction[]>(() =>
     readLS<BankTransaction[]>(keys.txns, []).filter((t) => !t.isAutoPosted)
+  );
+  const [transactionHeads, setTransactionHeads] = useState<TransactionHead[]>(() => {
+    const saved = readLS<TransactionHead[]>(keys.heads, []);
+    const usedIds = new Set(bankTransactions.map((t) => t.headId).filter(Boolean));
+    return saved.filter((h) => !LEGACY_STARTER_HEAD_IDS.has(h.id) || usedIds.has(h.id));
+  });
+  const [ledgerAccounts, setLedgerAccounts] = useState<LedgerAccount[]>(() =>
+    readLS<LedgerAccount[]>(keys.ledgerAccounts, [])
   );
   const [recurringTemplates, setRecurringTemplates] = useState<RecurringTransactionTemplate[]>(() =>
     readLS<RecurringTransactionTemplate[]>(keys.recurring, [])
@@ -187,13 +217,21 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       const idbAcc = lsAcc ?? (await idbGet<BankAccount[]>(keys.accounts));
       if (active) setBankAccounts(idbAcc ?? []);
 
-      const lsHeads = readLS<TransactionHead[] | null>(keys.heads, null);
-      const idbHeads = lsHeads ?? (await idbGet<TransactionHead[]>(keys.heads));
-      if (active) setTransactionHeads(idbHeads && idbHeads.length > 0 ? idbHeads : STARTER_TRANSACTION_HEADS);
-
       const lsTxns = readLS<BankTransaction[] | null>(keys.txns, null);
       const idbTxns = lsTxns ?? (await idbGet<BankTransaction[]>(keys.txns));
-      if (active) setBankTransactions((idbTxns ?? []).filter((t) => !t.isAutoPosted));
+      const cleanTxns = (idbTxns ?? []).filter((t) => !t.isAutoPosted);
+      if (active) setBankTransactions(cleanTxns);
+
+      const lsHeads = readLS<TransactionHead[] | null>(keys.heads, null);
+      const idbHeads = lsHeads ?? (await idbGet<TransactionHead[]>(keys.heads));
+      const usedHeadIds = new Set(cleanTxns.map((t) => t.headId).filter(Boolean));
+      if (active) {
+        setTransactionHeads((idbHeads ?? []).filter((h) => !LEGACY_STARTER_HEAD_IDS.has(h.id) || usedHeadIds.has(h.id)));
+      }
+
+      const lsLA = readLS<LedgerAccount[] | null>(keys.ledgerAccounts, null);
+      const idbLA = lsLA ?? (await idbGet<LedgerAccount[]>(keys.ledgerAccounts));
+      if (active) setLedgerAccounts(idbLA ?? []);
 
       const lsRec = readLS<RecurringTransactionTemplate[] | null>(keys.recurring, null);
       const idbRec = lsRec ?? (await idbGet<RecurringTransactionTemplate[]>(keys.recurring));
@@ -225,6 +263,10 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   useEffect(() => {
     writeLS(keys.heads, transactionHeads);
   }, [keys.heads, transactionHeads]);
+
+  useEffect(() => {
+    writeLS(keys.ledgerAccounts, ledgerAccounts);
+  }, [keys.ledgerAccounts, ledgerAccounts]);
 
   useEffect(() => {
     writeLS(keys.txns, bankTransactions);
@@ -552,6 +594,79 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   };
 
+  // Ledger Accounts (Account Wise Ledger) CRUD
+  const saveLedgerAccount: BankContextValue['saveLedgerAccount'] = (data, editingId) => {
+    if (!permissions.canCreateEditBankTransactions && !permissions.canManageBankAccounts) {
+      return { success: false, message: 'Unauthorized.' };
+    }
+    if (!data.name.trim()) {
+      return { success: false, message: 'Account Name is required.' };
+    }
+    const code = data.code.trim() || `LA-${String(ledgerAccounts.length + 1).padStart(3, '0')}`;
+    const dup = ledgerAccounts.find(
+      (a) => a.name.trim().toLowerCase() === data.name.trim().toLowerCase() && a.id !== editingId
+    );
+    if (dup) {
+      return { success: false, message: `Account "${data.name}" already exists.` };
+    }
+
+    const now = new Date().toISOString();
+    if (editingId) {
+      let updatedAcc: LedgerAccount | undefined;
+      setLedgerAccounts((prev) =>
+        prev.map((a) => {
+          if (a.id === editingId) {
+            updatedAcc = { ...a, ...data, code, updatedAt: now };
+            return updatedAcc;
+          }
+          return a;
+        })
+      );
+      showToast(`Account "${data.name}" updated.`, 'success');
+      return { success: true, message: 'Account updated.', account: updatedAcc };
+    }
+
+    const newAcc: LedgerAccount = {
+      ...data,
+      code,
+      id: `lacc-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      createdAt: now,
+      updatedAt: now,
+    };
+    setLedgerAccounts((prev) => [...prev, newAcc]);
+    appendBankAudit({
+      action: 'CREATE',
+      entityType: 'BankAccount',
+      entityId: newAcc.id,
+      entityRef: code,
+      summary: `Created ledger account ${newAcc.name} (${code})`,
+    });
+    showToast(`Account "${newAcc.name}" created.`, 'success');
+    return { success: true, message: 'Account created.', account: newAcc };
+  };
+
+  const deleteOrDeactivateLedgerAccount = (
+    id: string
+  ): { success: boolean; action: 'deleted' | 'deactivated' | 'blocked'; message: string } => {
+    if (!permissions.canManageBankAccounts && !permissions.canCreateEditBankTransactions) {
+      return { success: false, action: 'blocked', message: 'Unauthorized.' };
+    }
+    const acc = ledgerAccounts.find((a) => a.id === id);
+    if (!acc) return { success: false, action: 'blocked', message: 'Account not found.' };
+
+    const hasTxns = bankTransactions.some(
+      (t) => t.ledgerAccountId === id || t.partyId === id || (t.partyName || '').toLowerCase() === acc.name.toLowerCase()
+    );
+    if (hasTxns || !permissions.canDeleteBankTransactions) {
+      setLedgerAccounts((prev) => prev.map((a) => (a.id === id ? { ...a, active: false } : a)));
+      showToast(`Account "${acc.name}" has transactions and was deactivated.`, 'info');
+      return { success: true, action: 'deactivated', message: 'Deactivated.' };
+    }
+    setLedgerAccounts((prev) => prev.filter((a) => a.id !== id));
+    showToast(`Account "${acc.name}" deleted.`, 'success');
+    return { success: true, action: 'deleted', message: 'Deleted.' };
+  };
+
   // Transactions CRUD
   const addBankTransaction: BankContextValue['addBankTransaction'] = (data) => {
     if (!permissions.canCreateEditBankTransactions) {
@@ -567,8 +682,8 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       if (!data.toAccountId || data.toAccountId === data.bankAccountId) {
         return { success: false, message: 'Transfer requires two distinct accounts.' };
       }
-    } else if (!data.headId) {
-      return { success: false, message: 'Transaction Head is required for Payment and Receipt.' };
+    } else if (!data.headId && !data.ledgerAccountId && transactionHeads.some((h) => h.active)) {
+      return { success: false, message: 'Please select a Transaction Head or Account.' };
     }
 
     const locked = isDateLocked(data.date);
@@ -1015,7 +1130,7 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           skipped += 1;
           continue;
         }
-        if (row.type !== 'Transfer' && !row.headId) {
+        if (row.type !== 'Transfer' && !row.headId && !row.ledgerAccountId && transactionHeads.some((h) => h.active)) {
           skipped += 1;
           continue;
         }
@@ -1072,6 +1187,7 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       value={{
         bankAccounts,
         transactionHeads,
+        ledgerAccounts,
         bankTransactions,
         recurringTemplates,
         statementLines,
@@ -1085,6 +1201,8 @@ export const BankProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         saveTransactionHead,
         removeOrDeactivateTransactionHead,
         toggleTransactionHeadActive,
+        saveLedgerAccount,
+        deleteOrDeactivateLedgerAccount,
         addBankTransaction,
         updateBankTransaction,
         voidBankTransaction,

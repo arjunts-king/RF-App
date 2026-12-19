@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildDoubleEntryLines,
   computeAccountBalance,
+  generateAccountWiseLedger,
   generateBankAccountLedger,
   generateTransactionHeadLedger,
   verifyBankVsHeadReconciliation,
@@ -38,7 +39,34 @@ const accounts = [
   },
 ];
 
-const headsMap = new Map(STARTER_TRANSACTION_HEADS.map((h) => [h.id, h]));
+const testHeads = [
+  {
+    id: 'head-supplier-payments',
+    code: 'HEAD-001',
+    name: 'Supplier payments',
+    group: 'Supplier Payments',
+    nature: 'Payment',
+    active: true,
+  },
+  {
+    id: 'head-sales-realization',
+    code: 'HEAD-002',
+    name: 'Sales realization',
+    group: 'Sales Realization',
+    nature: 'Receipt',
+    active: true,
+  },
+  {
+    id: 'head-salaries-wages',
+    code: 'HEAD-003',
+    name: 'Salaries and wages',
+    group: 'Staff',
+    nature: 'Payment',
+    active: true,
+  },
+];
+
+const headsMap = new Map(testHeads.map((h) => [h.id, h]));
 const accountsMap = new Map(accounts.map((a) => [a.id, a]));
 
 const txns = [
@@ -184,8 +212,12 @@ test('CSV Bank Statement Parser & Auto-Matcher match unreconciled transaction', 
   assert.equal(match.id, 't2');
 });
 
+test('STARTER_TRANSACTION_HEADS is empty (no pre-loaded heads)', () => {
+  assert.equal(STARTER_TRANSACTION_HEADS.length, 0);
+});
+
 test('Bank Alerts & Rebuild Verification', () => {
-  const rebuild = runBankRebuildVerification(accounts, STARTER_TRANSACTION_HEADS, txns);
+  const rebuild = runBankRebuildVerification(accounts, testHeads, txns);
   assert.equal(rebuild.matchedCleanly, true);
   assert.equal(rebuild.doubleEntryImbalances, 0);
   assert.equal(rebuild.bankVsHeadVariance, 0);
@@ -208,4 +240,25 @@ test('Bank Alerts & Rebuild Verification', () => {
   });
   assert.ok(alerts.some((a) => a.category === 'Uncleared Cheque'));
   assert.ok(alerts.some((a) => a.category === 'Missing Party'));
+});
+
+test('generateAccountWiseLedger computes opening, debit/credit, and closing balance per connected account', () => {
+  const ledgerAcc = {
+    id: 'lacc-1',
+    code: 'LA-001',
+    name: 'Coastal Boats',
+    category: 'Supplier',
+    openingBalance: 10000,
+    active: true,
+    createdAt: '2026-04-01T00:00:00Z',
+  };
+  const txnWithAcc = [
+    { ...txns[1], ledgerAccountId: 'lacc-1' },
+  ];
+  const res = generateAccountWiseLedger(ledgerAcc, txnWithAcc, accountsMap, headsMap);
+  assert.equal(res.openingBalance, 10000);
+  assert.equal(res.totalDebit, 80000);
+  assert.equal(res.totalCredit, 0);
+  assert.equal(res.closingBalance, -70000);
+  assert.equal(res.rows.length, 1);
 });

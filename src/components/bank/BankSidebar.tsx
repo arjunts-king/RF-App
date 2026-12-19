@@ -24,6 +24,7 @@ export type BankNavTab =
   | 'bank-transactions'
   | 'bank-ledger'
   | 'head-ledger'
+  | 'account-wise-ledger'
   | 'bank-accounts'
   | 'transaction-heads'
   | 'bank-reconciliation'
@@ -98,6 +99,13 @@ export const BankSidebar: React.FC<BankSidebarProps> = ({ activeTab, onTabChange
           icon: Layers,
           badge: 'Reconciled',
           desc: 'Head & group ledgers with monthly/account subtotals & tie-out',
+        },
+        {
+          id: 'account-wise-ledger',
+          label: 'Account Wise Ledger',
+          icon: BookOpen,
+          badge: 'Sub-Ledger',
+          desc: 'Create accounts & view per-account running ledgers',
         },
       ],
     },

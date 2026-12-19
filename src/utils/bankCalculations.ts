@@ -1,4 +1,6 @@
 import type {
+  AccountWiseLedgerResult,
+  AccountWiseLedgerRow,
   BankAccount,
   BankAccountLedgerResult,
   BankAlert,
@@ -10,6 +12,7 @@ import type {
   BankTransaction,
   BankTransactionType,
   HeadLedgerRow,
+  LedgerAccount,
   TransactionHead,
   TransactionHeadGroup,
   TransactionHeadLedgerResult,
@@ -28,127 +31,7 @@ export const TRANSACTION_HEAD_GROUPS: TransactionHeadGroup[] = [
   'Other Expenses',
 ];
 
-export const STARTER_TRANSACTION_HEADS: TransactionHead[] = [
-  {
-    id: 'head-supplier-payments',
-    code: 'HEAD-001',
-    name: 'Supplier payments',
-    group: 'Supplier Payments',
-    nature: 'Payment',
-    active: true,
-    notes: 'Raw catch & supplier settlements',
-    isSystem: true,
-  },
-  {
-    id: 'head-sales-realization',
-    code: 'HEAD-002',
-    name: 'Sales realization',
-    group: 'Sales Realization',
-    nature: 'Receipt',
-    active: true,
-    notes: 'Export & domestic sales realizations',
-    isSystem: true,
-  },
-  {
-    id: 'head-salaries-wages',
-    code: 'HEAD-003',
-    name: 'Salaries and wages',
-    group: 'Staff',
-    nature: 'Payment',
-    active: true,
-    notes: 'Plant, harbour & office staff payroll',
-  },
-  {
-    id: 'head-rent',
-    code: 'HEAD-004',
-    name: 'Rent',
-    group: 'Operating Expenses',
-    nature: 'Payment',
-    active: true,
-    notes: 'Cold storage, plant & office rent',
-  },
-  {
-    id: 'head-electricity-utilities',
-    code: 'HEAD-005',
-    name: 'Electricity and utilities',
-    group: 'Operating Expenses',
-    nature: 'Payment',
-    active: true,
-    notes: 'Power, ice plant, water & generator fuel',
-  },
-  {
-    id: 'head-freight-transport',
-    code: 'HEAD-006',
-    name: 'Freight and transport',
-    group: 'Operating Expenses',
-    nature: 'Payment',
-    active: true,
-    notes: 'Reefer containers, harbour haulage & logistics',
-  },
-  {
-    id: 'head-bank-charges',
-    code: 'HEAD-007',
-    name: 'Bank charges',
-    group: 'Bank Charges',
-    nature: 'Both',
-    active: true,
-    notes: 'Wire fees, FIRC charges, LC & account maintenance',
-  },
-  {
-    id: 'head-loan-repayment',
-    code: 'HEAD-008',
-    name: 'Loan repayment',
-    group: 'Loans and Interest',
-    nature: 'Payment',
-    active: true,
-    notes: 'Term loan & working capital principal repayments',
-  },
-  {
-    id: 'head-interest',
-    code: 'HEAD-009',
-    name: 'Interest',
-    group: 'Loans and Interest',
-    nature: 'Both',
-    active: true,
-    notes: 'Overdraft/loan interest paid or FD interest received',
-  },
-  {
-    id: 'head-gst-taxes',
-    code: 'HEAD-010',
-    name: 'GST and tax payments',
-    group: 'Taxes and Duties',
-    nature: 'Payment',
-    active: true,
-    notes: 'GST, TDS, income tax & statutory dues',
-  },
-  {
-    id: 'head-drawings',
-    code: 'HEAD-011',
-    name: 'Drawings',
-    group: 'Owner Drawings and Capital',
-    nature: 'Both',
-    active: true,
-    notes: 'Owner drawings or capital infusion',
-  },
-  {
-    id: 'head-other-income',
-    code: 'HEAD-012',
-    name: 'Other income',
-    group: 'Other Income',
-    nature: 'Receipt',
-    active: true,
-    notes: 'Duty drawback, RoDTEP, scrap & miscellaneous receipts',
-  },
-  {
-    id: 'head-other-expenses',
-    code: 'HEAD-013',
-    name: 'Other expenses',
-    group: 'Other Expenses',
-    nature: 'Payment',
-    active: true,
-    notes: 'General repairs, consumables & miscellaneous expenses',
-  },
-];
+export const STARTER_TRANSACTION_HEADS: TransactionHead[] = [];
 
 export function maskAccountNumber(accNo?: string): string {
   if (!accNo || !accNo.trim()) return 'Not set';
@@ -864,5 +747,78 @@ export function runBankRebuildVerification(
     bankVsHeadVariance: recon.variance,
     accountVariances,
     matchedCleanly: doubleEntryImbalances === 0 && recon.isReconciled && !hasAccountVar,
+  };
+}
+
+export function generateAccountWiseLedger(
+  account: LedgerAccount,
+  transactions: BankTransaction[],
+  accountsMap: Map<string, BankAccount>,
+  headsMap: Map<string, TransactionHead>,
+  filters: LedgerFilterOptions = {}
+): AccountWiseLedgerResult {
+  const effectiveDateTo = filters.asOfDate || filters.dateTo;
+
+  const matchingTxns = transactions
+    .filter((t) => {
+      if (t.status !== 'Active' || t.type === 'Transfer') return false;
+      const matchesById = t.ledgerAccountId === account.id || t.partyId === account.id;
+      const matchesByName =
+        !t.ledgerAccountId &&
+        t.partyName &&
+        t.partyName.trim().toLowerCase() === account.name.trim().toLowerCase();
+      return matchesById || matchesByName;
+    })
+    .sort((a, b) => (a.date !== b.date ? a.date.localeCompare(b.date) : a.createdAt.localeCompare(b.createdAt)));
+
+  let openingBalance = Number(account.openingBalance) || 0;
+  const rows: AccountWiseLedgerRow[] = [];
+  let totalDebit = 0;
+  let totalCredit = 0;
+
+  for (const t of matchingTxns) {
+    if (effectiveDateTo && t.date > effectiveDateTo) continue;
+
+    const debitAmount = t.type === 'Payment' ? Number(t.amount) : 0;
+    const creditAmount = t.type === 'Receipt' ? Number(t.amount) : 0;
+
+    if (filters.dateFrom && t.date < filters.dateFrom) {
+      openingBalance = Number((openingBalance + creditAmount - debitAmount).toFixed(2));
+      continue;
+    }
+
+    if (!matchesTransactionFilters(t, { ...filters, dateTo: effectiveDateTo })) {
+      continue;
+    }
+
+    const bankAcc = accountsMap.get(t.bankAccountId);
+    const head = t.headId ? headsMap.get(t.headId) : undefined;
+    totalDebit = Number((totalDebit + debitAmount).toFixed(2));
+    totalCredit = Number((totalCredit + creditAmount).toFixed(2));
+    const prevRunning = rows.length > 0 ? rows[rows.length - 1].runningBalance : openingBalance;
+    const runningBalance = Number((prevRunning + creditAmount - debitAmount).toFixed(2));
+
+    rows.push({
+      transaction: t,
+      date: t.date,
+      bankAccountName: bankAcc ? `${bankAcc.name} (${bankAcc.code})` : t.bankAccountId,
+      headName: head ? head.name : '—',
+      reference: t.reference || t.transactionNo,
+      narration: t.narration,
+      debitAmount,
+      creditAmount,
+      runningBalance,
+    });
+  }
+
+  const closingBalance = Number((openingBalance + totalCredit - totalDebit).toFixed(2));
+
+  return {
+    account,
+    openingBalance,
+    rows,
+    totalDebit,
+    totalCredit,
+    closingBalance,
   };
 }

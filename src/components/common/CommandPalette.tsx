@@ -343,6 +343,15 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       category: 'Bank and Transactions'
     },
     {
+      id: 'account-wise-ledger',
+      title: 'Account Wise Ledger',
+      subtitle: 'Create accounts & view per-account running ledgers',
+      module: 'bank',
+      tab: 'account-wise-ledger',
+      icon: BookOpen,
+      category: 'Bank and Transactions'
+    },
+    {
       id: 'bank-recon',
       title: 'Bank Reconciliation (CSV Match)',
       subtitle: 'Import bank statement CSV & reconcile transactions',

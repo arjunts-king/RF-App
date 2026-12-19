@@ -8,7 +8,7 @@ import {
   BankTransactionType,
   ChequeStatus,
 } from '../../types';
-import { AlertTriangle, Paperclip, Trash2 } from 'lucide-react';
+import { AlertTriangle, Paperclip, PlusCircle, Trash2 } from 'lucide-react';
 
 interface TransactionEntryModalProps {
   isOpen: boolean;
@@ -28,10 +28,12 @@ export const TransactionEntryModal: React.FC<TransactionEntryModalProps> = ({
   const {
     bankAccounts,
     transactionHeads,
+    ledgerAccounts,
     bankTransactions,
     accountBalances,
     addBankTransaction,
     updateBankTransaction,
+    saveLedgerAccount,
     isDateLocked,
   } = useBank();
 
@@ -46,7 +48,10 @@ export const TransactionEntryModal: React.FC<TransactionEntryModalProps> = ({
   const [paymentMode, setPaymentMode] = useState<BankPaymentMode>('NEFT');
   const [reference, setReference] = useState('');
   const [partyType, setPartyType] = useState<'Supplier' | 'Customer' | 'Other'>('Other');
+  const [ledgerAccountId, setLedgerAccountId] = useState('');
   const [partyName, setPartyName] = useState('');
+  const [showQuickCreateAcc, setShowQuickCreateAcc] = useState(false);
+  const [quickAccName, setQuickAccName] = useState('');
   const [narration, setNarration] = useState('');
   const [clearedDate, setClearedDate] = useState('');
   const [chequeDate, setChequeDate] = useState('');
@@ -67,7 +72,10 @@ export const TransactionEntryModal: React.FC<TransactionEntryModalProps> = ({
       setPaymentMode(editingTransaction.paymentMode);
       setReference(editingTransaction.reference || '');
       setPartyType(editingTransaction.partyType || 'Other');
+      setLedgerAccountId(editingTransaction.ledgerAccountId || '');
       setPartyName(editingTransaction.partyName || '');
+      setShowQuickCreateAcc(false);
+      setQuickAccName('');
       setNarration(editingTransaction.narration || '');
       setClearedDate(editingTransaction.clearedDate || '');
       setChequeDate(editingTransaction.chequeDate || '');
@@ -83,7 +91,10 @@ export const TransactionEntryModal: React.FC<TransactionEntryModalProps> = ({
       setPaymentMode('NEFT');
       setReference('');
       setPartyType('Other');
+      setLedgerAccountId('');
       setPartyName('');
+      setShowQuickCreateAcc(false);
+      setQuickAccName('');
       setNarration('');
       setClearedDate('');
       setChequeDate('');
@@ -183,22 +194,26 @@ export const TransactionEntryModal: React.FC<TransactionEntryModalProps> = ({
         setError('Please select a distinct To Account for Transfer.');
         return;
       }
-    } else if (!headId) {
-      setError('Please select a Transaction Head.');
+    } else if (!headId && !ledgerAccountId && filteredHeads.length > 0) {
+      setError('Please select a Transaction Head or Account.');
       return;
     }
+
+    const selectedLedgerAcc = ledgerAccounts.find((a) => a.id === ledgerAccountId);
+    const resolvedPartyName = selectedLedgerAcc?.name || partyName.trim() || undefined;
 
     const payload = {
       date,
       type,
       bankAccountId,
       toAccountId: type === 'Transfer' ? toAccountId : undefined,
-      headId: type === 'Transfer' ? undefined : headId,
+      headId: type === 'Transfer' ? undefined : headId || undefined,
       amount: numAmount,
       paymentMode,
       reference: reference.trim() || undefined,
-      partyType: partyName.trim() ? partyType : undefined,
-      partyName: partyName.trim() || undefined,
+      partyType: resolvedPartyName ? partyType : undefined,
+      ledgerAccountId: type === 'Transfer' ? undefined : ledgerAccountId || undefined,
+      partyName: type === 'Transfer' ? undefined : resolvedPartyName,
       narration: narration.trim() || `${type} entry`,
       attachments,
       clearedDate: clearedDate || undefined,
@@ -345,14 +360,17 @@ export const TransactionEntryModal: React.FC<TransactionEntryModalProps> = ({
             </div>
           ) : (
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Transaction Head *</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Transaction Head {filteredHeads.length > 0 && !ledgerAccountId ? '*' : '(Optional)'}
+              </label>
               <select
-                required
                 value={headId}
                 onChange={(e) => setHeadId(e.target.value)}
                 className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white"
               >
-                <option value="">Select Head ({type})</option>
+                <option value="">
+                  {filteredHeads.length > 0 ? `Select Head (${type})` : 'No heads configured (optional)'}
+                </option>
                 {filteredHeads.map((h) => (
                   <option key={h.id} value={h.id}>
                     {h.name} [{h.group}]
@@ -426,29 +444,85 @@ export const TransactionEntryModal: React.FC<TransactionEntryModalProps> = ({
           </div>
         )}
 
-        {/* Party (Optional, self-contained) */}
+        {/* Connected Account (for Account Wise Ledger) */}
         {type !== 'Transfer' && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Party Type (Optional)</label>
-              <select
-                value={partyType}
-                onChange={(e) => setPartyType(e.target.value as 'Supplier' | 'Customer' | 'Other')}
-                className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white"
+          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <label className="block text-xs font-bold text-slate-700">
+                Connect Account (Account Wise Ledger)
+              </label>
+              <button
+                type="button"
+                onClick={() => setShowQuickCreateAcc((v) => !v)}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:underline"
               >
-                <option value="Supplier">Supplier</option>
-                <option value="Customer">Customer</option>
-                <option value="Other">Other Party</option>
-              </select>
+                <PlusCircle className="w-3 h-3" /> {showQuickCreateAcc ? 'Cancel' : 'Quick Create Account'}
+              </button>
             </div>
 
-            <div className="md:col-span-2">
-              <label className="block text-xs font-bold text-slate-700 mb-1">Party Name</label>
+            {showQuickCreateAcc && (
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={quickAccName}
+                  onChange={(e) => setQuickAccName(e.target.value)}
+                  placeholder="New account name (e.g. Plant Electricity)"
+                  className="flex-1 px-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!quickAccName.trim()) return;
+                    const res = saveLedgerAccount({
+                      code: `LA-${String(ledgerAccounts.length + 1).padStart(3, '0')}`,
+                      name: quickAccName.trim(),
+                      category: 'Other',
+                      openingBalance: 0,
+                      active: true,
+                    });
+                    if (res.success && res.account) {
+                      setLedgerAccountId(res.account.id);
+                      setPartyName(res.account.name);
+                      setQuickAccName('');
+                      setShowQuickCreateAcc(false);
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold hover:bg-rose-700"
+                >
+                  Create & Connect
+                </button>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              <select
+                value={ledgerAccountId}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setLedgerAccountId(id);
+                  const found = ledgerAccounts.find((a) => a.id === id);
+                  if (found) setPartyName(found.name);
+                }}
+                className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white"
+              >
+                <option value="">-- Select Connected Account (Optional) --</option>
+                {ledgerAccounts
+                  .filter((a) => a.active)
+                  .map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name} ({a.code}) · {a.category}
+                    </option>
+                  ))}
+              </select>
+
               <input
                 type="text"
                 value={partyName}
-                onChange={(e) => setPartyName(e.target.value)}
-                placeholder="Enter party, vendor, customer, or staff name"
+                onChange={(e) => {
+                  setPartyName(e.target.value);
+                  if (ledgerAccountId) setLedgerAccountId('');
+                }}
+                placeholder="Or enter account / party name"
                 className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white"
               />
             </div>

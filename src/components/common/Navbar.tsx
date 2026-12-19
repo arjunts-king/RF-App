@@ -287,7 +287,8 @@ export const Navbar: React.FC<NavbarProps> = ({
       title: 'LEDGERS & STATEMENTS',
       items: [
         { id: 'bank-ledger', label: 'Bank Account Ledger', icon: BookOpen, desc: 'Bank book, running balance & A4/Excel statements' },
-        { id: 'head-ledger', label: 'Transaction Head Ledger', icon: Layers, desc: 'Head & group ledgers with tie-out check' }
+        { id: 'head-ledger', label: 'Transaction Head Ledger', icon: Layers, desc: 'Head & group ledgers with tie-out check' },
+        { id: 'account-wise-ledger', label: 'Account Wise Ledger', icon: BookOpen, desc: 'Create accounts & view per-account ledgers' }
       ]
     },
     {

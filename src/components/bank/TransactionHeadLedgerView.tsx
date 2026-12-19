@@ -203,7 +203,7 @@ export const TransactionHeadLedgerView: React.FC = () => {
           onChange={(e) => setPartyFilter(e.target.value)}
           className="px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 bg-white"
         >
-          <option value="ALL">All Parties</option>
+          <option value="ALL">All Accounts</option>
           {partyOptions.map((name) => (
             <option key={name} value={name}>
               {name}
@@ -301,7 +301,7 @@ export const TransactionHeadLedgerView: React.FC = () => {
                 <th className="py-2.5 px-3 text-left">Date</th>
                 <th className="py-2.5 px-3 text-left">Bank Account</th>
                 <th className="py-2.5 px-3 text-left">Reference</th>
-                <th className="py-2.5 px-3 text-left">Party</th>
+                <th className="py-2.5 px-3 text-left">Account</th>
                 <th className="py-2.5 px-3 text-left">Narration</th>
                 <th className="py-2.5 px-3 text-right">Payment (Out ₹)</th>
                 <th className="py-2.5 px-3 text-right">Receipt (In ₹)</th>

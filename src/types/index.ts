@@ -1053,6 +1053,7 @@ export interface BankTransaction {
   partyType?: 'Supplier' | 'Customer' | 'Other';
   partyId?: string;
   partyName?: string;
+  ledgerAccountId?: string;
   narration: string;
   linkedRecordType?: 'Purchase' | 'PurchasePayment' | 'SalesInvoice' | 'SalesRealization';
   linkedRecordId?: string;
@@ -1108,6 +1109,7 @@ export interface RecurringTransactionTemplate {
   partyType?: 'Supplier' | 'Customer' | 'Other';
   partyId?: string;
   partyName?: string;
+  ledgerAccountId?: string;
   narration: string;
   frequency: RecurringFrequency;
   nextDueDate: string;
@@ -1199,4 +1201,37 @@ export interface BankRebuildReport {
   bankVsHeadVariance: number;
   accountVariances: { accountId: string; accountName: string; displayedBalance: number; rebuiltBalance: number; variance: number }[];
   matchedCleanly: boolean;
+}
+
+export interface LedgerAccount {
+  id: string;
+  code: string;
+  name: string;
+  category: 'Supplier' | 'Customer' | 'Vendor' | 'Staff' | 'Expense' | 'Other';
+  openingBalance: number;
+  notes?: string;
+  active: boolean;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface AccountWiseLedgerRow {
+  transaction: BankTransaction;
+  date: string;
+  bankAccountName: string;
+  headName: string;
+  reference: string;
+  narration: string;
+  debitAmount: number;
+  creditAmount: number;
+  runningBalance: number;
+}
+
+export interface AccountWiseLedgerResult {
+  account: LedgerAccount;
+  openingBalance: number;
+  rows: AccountWiseLedgerRow[];
+  totalDebit: number;
+  totalCredit: number;
+  closingBalance: number;
 }

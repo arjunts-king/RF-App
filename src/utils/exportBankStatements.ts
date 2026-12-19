@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import {
+  AccountWiseLedgerResult,
   BankAccount,
   BankAccountLedgerResult,
   BankTransaction,
@@ -195,7 +196,7 @@ export function exportTransactionHeadLedgerExcel(
     [`Transaction Head Ledger — ${title}`],
     [`Period: ${periodLabel}`],
     [],
-    ['Date', 'Txn No', 'Bank Account', 'Reference', 'Party', 'Mode', 'Narration', 'Payment (Out ₹)', 'Receipt (In ₹)', 'Running Net (₹)'],
+    ['Date', 'Txn No', 'Bank Account', 'Reference', 'Account', 'Mode', 'Narration', 'Payment (Out ₹)', 'Receipt (In ₹)', 'Running Net (₹)'],
   ];
 
   for (const r of ledger.rows) {
@@ -266,7 +267,7 @@ export function printTransactionHeadLedgerPDF(
     <table>
       <thead>
         <tr>
-          <th>Date</th><th>Bank Account</th><th>Reference</th><th>Party</th><th>Narration</th>
+          <th>Date</th><th>Bank Account</th><th>Reference</th><th>Account</th><th>Narration</th>
           <th class="num">Payment</th><th class="num">Receipt</th><th class="num">Running Net</th>
         </tr>
       </thead>
@@ -376,4 +377,111 @@ export function printTransactionVoucherPDF(
     </table>`;
 
   openPrintWindow(`Transaction Voucher — ${txn.transactionNo}`, html, business);
+}
+
+export function exportAccountWiseLedgerExcel(
+  ledgers: AccountWiseLedgerResult[],
+  periodLabel: string
+) {
+  const wb = XLSX.utils.book_new();
+  const usedNames = new Set<string>();
+
+  for (const l of ledgers) {
+    const baseName = (l.account.code || l.account.name || 'Account').replace(/[\\/?*[\]:]/g, '').slice(0, 26);
+    let sheetName = baseName || 'Account';
+    let idx = 1;
+    while (usedNames.has(sheetName)) {
+      sheetName = `${baseName.slice(0, 22)}_${idx++}`;
+    }
+    usedNames.add(sheetName);
+
+    const rows: any[][] = [
+      [`Account Wise Ledger — ${l.account.name} (${l.account.code})`],
+      [`Category: ${l.account.category} | Period: ${periodLabel}`],
+      [],
+      ['Date', 'Txn No', 'Reference', 'Bank Account', 'Head', 'Mode', 'Narration', 'Debit / Out (₹)', 'Credit / In (₹)', 'Running Balance (₹)'],
+      ['', '', '', 'Opening Balance', '', '', '', '', '', l.openingBalance],
+    ];
+
+    for (const r of l.rows) {
+      rows.push([
+        r.date,
+        r.transaction.transactionNo,
+        r.reference,
+        r.bankAccountName,
+        r.headName,
+        r.transaction.paymentMode,
+        r.narration,
+        r.debitAmount || '',
+        r.creditAmount || '',
+        r.runningBalance,
+      ]);
+    }
+
+    rows.push([]);
+    rows.push(['', '', '', 'Totals & Closing Balance', '', '', '', l.totalDebit, l.totalCredit, l.closingBalance]);
+
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    XLSX.utils.book_append_sheet(wb, ws, sheetName);
+  }
+
+  XLSX.writeFile(wb, `Account_Wise_Ledger_${new Date().toISOString().split('T')[0]}.xlsx`);
+}
+
+export function printAccountWiseLedgerPDF(
+  ledgers: AccountWiseLedgerResult[],
+  periodLabel: string,
+  business?: BusinessSettings
+) {
+  const sections = ledgers
+    .map((l) => {
+      const rowsHtml = l.rows
+        .map(
+          (r) => `
+        <tr>
+          <td>${r.date}</td>
+          <td>${r.reference}</td>
+          <td>${r.bankAccountName}</td>
+          <td>${r.headName}</td>
+          <td>${r.narration}</td>
+          <td class="num out">${r.debitAmount > 0 ? fmtINR(r.debitAmount) : '—'}</td>
+          <td class="num in">${r.creditAmount > 0 ? fmtINR(r.creditAmount) : '—'}</td>
+          <td class="num">${fmtINR(r.runningBalance)}</td>
+        </tr>`
+        )
+        .join('');
+
+      return `
+      <div style="margin-bottom: 28px; page-break-inside: avoid;">
+        <h2 style="margin: 0 0 6px; font-size: 14px;">${l.account.name} (${l.account.code}) — ${l.account.category}</h2>
+        <div style="font-size: 11px; color: #64748b; margin-bottom: 8px;">Period: ${periodLabel}</div>
+        <div class="summary-grid">
+          <div class="summary-card"><div class="label">Opening Balance</div><div class="val">${fmtINR(l.openingBalance)}</div></div>
+          <div class="summary-card"><div class="label">Total Debit (Out)</div><div class="val out">${fmtINR(l.totalDebit)}</div></div>
+          <div class="summary-card"><div class="label">Total Credit (In)</div><div class="val in">${fmtINR(l.totalCredit)}</div></div>
+          <div class="summary-card"><div class="label">Closing Balance</div><div class="val">${fmtINR(l.closingBalance)}</div></div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th><th>Reference</th><th>Bank Account</th><th>Head</th><th>Narration</th>
+              <th class="num">Debit (Out)</th><th class="num">Credit (In)</th><th class="num">Running Balance</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td colspan="7"><strong>Opening Balance</strong></td><td class="num"><strong>${fmtINR(l.openingBalance)}</strong></td></tr>
+            ${rowsHtml || '<tr><td colspan="8" style="text-align:center;color:#64748b;">No transactions in selected period</td></tr>'}
+            <tr class="tfoot-row">
+              <td colspan="5">Closing Totals</td>
+              <td class="num out">${fmtINR(l.totalDebit)}</td>
+              <td class="num in">${fmtINR(l.totalCredit)}</td>
+              <td class="num">${fmtINR(l.closingBalance)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>`;
+    })
+    .join('');
+
+  openPrintWindow('Account Wise Ledger', sections, business);
 }
