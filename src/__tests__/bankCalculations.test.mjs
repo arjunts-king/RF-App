@@ -262,3 +262,16 @@ test('generateAccountWiseLedger computes opening, debit/credit, and closing bala
   assert.equal(res.closingBalance, -70000);
   assert.equal(res.rows.length, 1);
 });
+
+test('drCrFilter filters strictly Dr or Cr transactions in Bank Account Ledger and Head Ledger', () => {
+  const drBank = generateBankAccountLedger(accounts[0], txns, headsMap, accountsMap, { drCrFilter: 'Dr' });
+  assert.equal(drBank.rows.length, 2);
+  assert.ok(drBank.rows.every((r) => r.moneyOut > 0 && r.moneyIn === 0));
+
+  const crBank = generateBankAccountLedger(accounts[0], txns, headsMap, accountsMap, { drCrFilter: 'Cr' });
+  assert.equal(crBank.rows.length, 1);
+  assert.ok(crBank.rows.every((r) => r.moneyIn > 0 && r.moneyOut === 0));
+
+  const drHead = generateTransactionHeadLedger({}, txns, accountsMap, headsMap, { drCrFilter: 'Dr' });
+  assert.ok(drHead.rows.every((r) => r.paymentAmount > 0 && r.receiptAmount === 0));
+});

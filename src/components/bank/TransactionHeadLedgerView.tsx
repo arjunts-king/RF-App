@@ -23,6 +23,7 @@ export const TransactionHeadLedgerView: React.FC = () => {
   const [fyFilter, setFyFilter] = useState('ALL');
   const [partyFilter, setPartyFilter] = useState('ALL');
   const [modeFilter, setModeFilter] = useState<'ALL' | BankPaymentMode>('ALL');
+  const [drCrFilter, setDrCrFilter] = useState<'ALL' | 'Dr' | 'Cr'>('ALL');
   const [viewingTxn, setViewingTxn] = useState<BankTransaction | null>(null);
 
   const headsMap = useMemo(() => new Map(transactionHeads.map((h) => [h.id, h])), [transactionHeads]);
@@ -35,8 +36,9 @@ export const TransactionHeadLedgerView: React.FC = () => {
       financialYear: fyFilter !== 'ALL' ? fyFilter : undefined,
       partyId: partyFilter !== 'ALL' ? partyFilter : undefined,
       paymentMode: modeFilter,
+      drCrFilter,
     }),
-    [dateFrom, dateTo, fyFilter, partyFilter, modeFilter]
+    [dateFrom, dateTo, fyFilter, partyFilter, modeFilter, drCrFilter]
   );
 
   const ledger = useMemo(
@@ -92,11 +94,30 @@ export const TransactionHeadLedgerView: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200">
+            {(['ALL', 'Dr', 'Cr'] as const).map((opt) => (
+              <button
+                key={opt}
+                onClick={() => setDrCrFilter(opt)}
+                className={`px-3 py-1 rounded-lg text-xs font-extrabold transition ${
+                  drCrFilter === opt
+                    ? opt === 'Dr'
+                      ? 'bg-rose-600 text-white shadow-xs'
+                      : opt === 'Cr'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {opt === 'ALL' ? 'All' : opt}
+              </button>
+            ))}
+          </div>
           <button
             onClick={() => exportTransactionHeadLedgerExcel(ledger, title, periodLabel)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs"
           >
-            <Download className="w-3.5 h-3.5" /> Excel
+            <Download className="w-3.5 h-3.5" /> Export Excel
           </button>
           <button
             onClick={() => printTransactionHeadLedgerPDF(ledger, title, periodLabel, businessSettings)}

@@ -158,6 +158,7 @@ export interface LedgerFilterOptions {
   financialYear?: string;
   partyId?: string;
   paymentMode?: BankPaymentMode | 'ALL';
+  drCrFilter?: 'ALL' | 'Dr' | 'Cr';
 }
 
 export function matchesTransactionFilters(
@@ -177,6 +178,8 @@ export function matchesTransactionFilters(
   if (filters.paymentMode && filters.paymentMode !== 'ALL' && t.paymentMode !== filters.paymentMode) {
     return false;
   }
+  if (filters.drCrFilter === 'Dr' && t.type !== 'Payment') return false;
+  if (filters.drCrFilter === 'Cr' && t.type !== 'Receipt') return false;
   return true;
 }
 
@@ -222,9 +225,12 @@ export function generateBankAccountLedger(
       continue;
     }
 
-    if (!matchesTransactionFilters(t, { ...filters, dateTo: effectiveDateTo })) {
+    if (!matchesTransactionFilters(t, { ...filters, dateTo: effectiveDateTo, drCrFilter: 'ALL' })) {
       continue;
     }
+
+    if (filters.drCrFilter === 'Dr' && moneyOut <= 0) continue;
+    if (filters.drCrFilter === 'Cr' && moneyIn <= 0) continue;
 
     const head = t.headId ? headsMap.get(t.headId) : undefined;
     let headName = head?.name || t.headName || '';
