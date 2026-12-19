@@ -309,6 +309,8 @@ export function generateTransactionHeadLedger(
   for (const t of matchingTxns) {
     const acc = accountsMap.get(t.bankAccountId);
     const bankAccountName = acc ? acc.name : t.bankAccountId;
+    const h = t.headId ? headsMap.get(t.headId) : undefined;
+    const headName = h ? h.name : t.headName || '';
     const paymentAmount = t.type === 'Payment' ? Number(t.amount) : 0;
     const receiptAmount = t.type === 'Receipt' ? Number(t.amount) : 0;
     const netAmount = Number((receiptAmount - paymentAmount).toFixed(2));
@@ -320,6 +322,7 @@ export function generateTransactionHeadLedger(
     rows.push({
       transaction: t,
       date: t.date,
+      headName,
       bankAccountId: t.bankAccountId,
       bankAccountName,
       reference: t.reference || t.transactionNo,

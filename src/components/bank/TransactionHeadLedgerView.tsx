@@ -326,7 +326,7 @@ export const TransactionHeadLedgerView: React.FC = () => {
           <table className="w-full text-xs">
             <thead className="bg-slate-50 text-slate-600 uppercase font-bold border-b border-slate-200">
               <tr className="bg-slate-100/90 font-extrabold border-b-2 border-slate-300 normal-case">
-                <td colSpan={3} className="py-2.5 px-3 text-slate-900">
+                <td colSpan={filterMode !== 'head' ? 4 : 3} className="py-2.5 px-3 text-slate-900">
                   Total
                 </td>
                 <td className="py-2.5 px-3 text-right font-mono text-rose-700">
@@ -338,6 +338,7 @@ export const TransactionHeadLedgerView: React.FC = () => {
               </tr>
               <tr>
                 <th className="py-2.5 px-3 text-left">Date</th>
+                {filterMode !== 'head' && <th className="py-2.5 px-3 text-left">Transaction Head Account</th>}
                 <th className="py-2.5 px-3 text-left">Bank Account</th>
                 <th className="py-2.5 px-3 text-left">Account</th>
                 <th className="py-2.5 px-3 text-right">Dr</th>
@@ -347,7 +348,7 @@ export const TransactionHeadLedgerView: React.FC = () => {
             <tbody className="divide-y divide-slate-100">
               {ledger.rows.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-slate-400">
+                  <td colSpan={filterMode !== 'head' ? 6 : 5} className="py-8 text-center text-slate-400">
                     No transactions match the selected head / filters.
                   </td>
                 </tr>
@@ -359,6 +360,9 @@ export const TransactionHeadLedgerView: React.FC = () => {
                     className="cursor-pointer hover:bg-rose-50/40 transition"
                   >
                     <td className="py-2 px-3 whitespace-nowrap text-slate-600">{r.date}</td>
+                    {filterMode !== 'head' && (
+                      <td className="py-2 px-3 font-semibold text-slate-800">{r.headName || ''}</td>
+                    )}
                     <td className="py-2 px-3 font-semibold text-slate-800">{r.bankAccountName}</td>
                     <td className="py-2 px-3 text-slate-600">
                       {r.partyDisplay || r.narration || ''}

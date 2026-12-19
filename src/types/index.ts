@@ -1162,6 +1162,7 @@ export interface BankAccountLedgerResult {
 export interface HeadLedgerRow {
   transaction: BankTransaction;
   date: string;
+  headName?: string;
   bankAccountId: string;
   bankAccountName: string;
   reference: string;

@@ -149,25 +149,45 @@ export function exportTransactionHeadLedgerExcel(
   title: string,
   periodLabel: string
 ) {
+  const showHeadCol = !ledger.head;
   const wb = XLSX.utils.book_new();
-  const rows: any[][] = [
-    ['Total', '', '', ledger.totalPayments, ledger.totalReceipts],
-    [`${title} (${periodLabel})`],
-    ['Date', 'Bank Account', 'Account', 'Dr', 'Cr'],
-  ];
+  const rows: any[][] = showHeadCol
+    ? [
+        ['Total', '', '', '', ledger.totalPayments, ledger.totalReceipts],
+        [`${title} (${periodLabel})`],
+        ['Date', 'Transaction Head Account', 'Bank Account', 'Account', 'Dr', 'Cr'],
+      ]
+    : [
+        ['Total', '', '', ledger.totalPayments, ledger.totalReceipts],
+        [`${title} (${periodLabel})`],
+        ['Date', 'Bank Account', 'Account', 'Dr', 'Cr'],
+      ];
 
   for (const r of ledger.rows) {
-    rows.push([
-      r.date,
-      r.bankAccountName,
-      r.partyDisplay || r.transaction.partyName || r.narration || '',
-      r.paymentAmount || '',
-      r.receiptAmount || '',
-    ]);
+    if (showHeadCol) {
+      rows.push([
+        r.date,
+        r.headName || '',
+        r.bankAccountName,
+        r.partyDisplay || r.transaction.partyName || r.narration || '',
+        r.paymentAmount || '',
+        r.receiptAmount || '',
+      ]);
+    } else {
+      rows.push([
+        r.date,
+        r.bankAccountName,
+        r.partyDisplay || r.transaction.partyName || r.narration || '',
+        r.paymentAmount || '',
+        r.receiptAmount || '',
+      ]);
+    }
   }
 
   const ws1 = XLSX.utils.aoa_to_sheet(rows);
-  ws1['!cols'] = [{ wch: 12 }, { wch: 24 }, { wch: 30 }, { wch: 14 }, { wch: 14 }];
+  ws1['!cols'] = showHeadCol
+    ? [{ wch: 12 }, { wch: 24 }, { wch: 22 }, { wch: 24 }, { wch: 14 }, { wch: 14 }]
+    : [{ wch: 12 }, { wch: 24 }, { wch: 30 }, { wch: 14 }, { wch: 14 }];
   XLSX.utils.book_append_sheet(wb, ws1, 'Head Ledger');
 
   const subRows: any[][] = [
@@ -191,11 +211,13 @@ export function printTransactionHeadLedgerPDF(
   periodLabel: string,
   business?: BusinessSettings
 ) {
+  const showHeadCol = !ledger.head;
   const rowsHtml = ledger.rows
     .map(
       (r) => `
     <tr>
       <td>${r.date}</td>
+      ${showHeadCol ? `<td>${r.headName || ''}</td>` : ''}
       <td>${r.bankAccountName}</td>
       <td>${r.partyDisplay || r.transaction.partyName || r.narration || ''}</td>
       <td class="num out">${r.paymentAmount > 0 ? r.paymentAmount.toLocaleString('en-IN') : ''}</td>
@@ -209,16 +231,16 @@ export function printTransactionHeadLedgerPDF(
     <table>
       <thead>
         <tr class="total-top-row">
-          <td colspan="3">Total</td>
+          <td colspan="${showHeadCol ? 4 : 3}">Total</td>
           <td class="num out">${ledger.totalPayments.toLocaleString('en-IN')}</td>
           <td class="num in">${ledger.totalReceipts.toLocaleString('en-IN')}</td>
         </tr>
         <tr>
-          <th>Date</th><th>Bank Account</th><th>Account</th><th class="num">Dr</th><th class="num">Cr</th>
+          <th>Date</th>${showHeadCol ? '<th>Transaction Head Account</th>' : ''}<th>Bank Account</th><th>Account</th><th class="num">Dr</th><th class="num">Cr</th>
         </tr>
       </thead>
       <tbody>
-        ${rowsHtml || '<tr><td colspan="5" style="text-align:center;color:#64748b;">No transactions found</td></tr>'}
+        ${rowsHtml || `<tr><td colspan="${showHeadCol ? 6 : 5}" style="text-align:center;color:#64748b;">No transactions found</td></tr>`}
       </tbody>
     </table>`;
 
