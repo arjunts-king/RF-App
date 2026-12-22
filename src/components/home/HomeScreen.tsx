@@ -5,6 +5,7 @@ import { useFinancialYear, type FinancialYearWindow } from '../../context/Financ
 import { Species } from '../../types';
 import { RoleSwitcher } from '../common/RoleSwitcher';
 import { Carousel } from '../common/Carousel';
+import { FishScaleBackground, LateralLineDivider } from '../common/FishScaleBackground';
 import { formatINR, formatKg } from '../../utils/calculations';
 import {
   ShoppingBag,
@@ -174,9 +175,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   return (
     <div className="space-y-12 max-w-7xl mx-auto pb-12">
-      {/* 1. WELCOMING HERO SECTION (Headline-First Screen with Generous Whitespace) */}
-      <section className="pt-2 sm:pt-4">
-        <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6 pb-6 border-b border-gray-100">
+      {/* 1. WELCOMING HERO SECTION (Headline-First Screen with Fish-Skin Scale Hero & Gill-Curve Accent) */}
+      <section className="relative overflow-hidden rounded-3xl glass-scale-header p-6 sm:p-8 lg:p-10">
+        <FishScaleBackground strength="visible" scaleSize="lg" sheen={true} gillAccent={true} />
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
           <div className="space-y-2.5 max-w-3xl">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-rose-100/80 text-rose-800 border border-rose-200">
@@ -249,7 +251,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </div>
       </section>
 
+      <LateralLineDivider className="-my-6" />
+
       {/* 2. ALTERNATING FULL-WIDTH SECTION: CORE MODULE TILES CAROUSEL (Filtered by Role Permissions) */}
+      <div className="relative overflow-hidden rounded-3xl p-4 sm:p-6 bg-white/55 border border-rose-100/70">
+        <FishScaleBackground strength="visible" scaleSize="md" sheen={true} />
+        <div className="relative z-10">
       <Carousel
         title="Operational Workspaces"
         subtitle={`Role-authorized modules configured for ${currentUser.designation}.`}
@@ -563,6 +570,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </div>
         </div>
       </Carousel>
+        </div>
+      </div>
+
+      <LateralLineDivider className="-my-6" />
 
       {/* 3. ALTERNATING SECTION: HIGH-FREQUENCY SHORTCUT TILES */}
       <section className="glass-surface-regular rounded-3xl p-6 sm:p-8 border border-white/80 shadow-xs space-y-4">
@@ -689,8 +700,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </div>
       </section>
 
+      <LateralLineDivider className="-my-6" />
+
       {/* 4. SCROLLABLE CAROUSEL STRIP OF RECENT ENTRIES (Purchases, Processing Lots, Sales Invoices) */}
       <section className="space-y-6">
+        <div className="relative overflow-hidden rounded-3xl p-4 sm:p-6 bg-white/55 border border-rose-100/70">
+          <FishScaleBackground strength="visible" scaleSize="md" />
+          <div className="relative z-10">
         <Carousel
           title="Live Feed of Recent Transactions"
           subtitle="Swipeable audit trail of recent harbour landings, plant floor processing lots, and export shipments."
@@ -753,6 +769,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </div>
           )}
         />
+          </div>
+        </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {/* Recent Purchases Column */}

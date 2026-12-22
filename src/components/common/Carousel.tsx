@@ -7,6 +7,7 @@ import React, {
   ReactNode
 } from 'react';
 import { useLiquidGlass } from '../../context/LiquidGlassContext';
+import { FishScaleBackground } from './FishScaleBackground';
 import {
   ChevronLeft,
   ChevronRight,
@@ -358,14 +359,14 @@ export function Carousel<T = any>({
           {Array.from({ length: skeletonCount }).map((_, i) => (
             <div
               key={i}
-              className={`shrink-0 ${defaultWidthClass} h-44 rounded-2xl glass-surface-regular border border-white/80 p-5 space-y-3 animate-pulse`}
+              className={`shrink-0 ${defaultWidthClass} h-44 rounded-2xl fish-scale-skeleton border border-rose-100/80 p-5 space-y-3`}
             >
-              <div className="flex justify-between items-center">
-                <div className="h-4 w-28 bg-gray-200 rounded" />
-                <div className="w-8 h-8 rounded-xl bg-gray-200" />
+              <div className="flex justify-between items-center relative z-10">
+                <div className="h-4 w-28 bg-white/80 rounded" />
+                <div className="w-8 h-8 rounded-xl bg-white/80" />
               </div>
-              <div className="h-8 w-36 bg-gray-300 rounded-lg mt-3" />
-              <div className="h-3 w-full bg-gray-100 rounded mt-4" />
+              <div className="h-8 w-36 bg-white/85 rounded-lg mt-3 relative z-10" />
+              <div className="h-3 w-full bg-white/75 rounded mt-4 relative z-10" />
             </div>
           ))}
         </div>
@@ -397,7 +398,9 @@ export function Carousel<T = any>({
         )}
 
         {emptyState || (
-          <div className="glass-surface-regular rounded-2xl p-8 border border-white/80 text-center space-y-3">
+          <div className="relative overflow-hidden glass-surface-regular rounded-2xl p-8 border border-rose-100/80 text-center space-y-3">
+            <FishScaleBackground strength="whisper" scaleSize="lg" />
+            <div className="relative z-10 space-y-3">
             <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 mx-auto flex items-center justify-center shadow-2xs">
               <Inbox className="w-6 h-6" />
             </div>
@@ -417,6 +420,7 @@ export function Carousel<T = any>({
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             )}
+            </div>
           </div>
         )}
       </div>
@@ -444,7 +448,9 @@ export function Carousel<T = any>({
     >
       {/* 1. CAROUSEL HEADER / ACTION BAR */}
       {(title || subtitle || viewAllLink || headerAction || showCount || autoPlay) && (
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <div className="relative overflow-hidden rounded-2xl px-3.5 py-2.5 mb-3 bg-white/60 border border-rose-100/60">
+          <FishScaleBackground strength="whisper" scaleSize="md" />
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
           {/* Title & Metadata */}
           <div className="flex items-center gap-2.5 min-w-0">
             {Icon && (
@@ -535,6 +541,7 @@ export function Carousel<T = any>({
                 </button>
               </div>
             )}
+          </div>
           </div>
         </div>
       )}

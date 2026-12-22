@@ -11,6 +11,7 @@ import { SalesSidebar, SalesNavTab } from './components/sales/SalesSidebar';
 import { HomeScreen } from './components/home/HomeScreen';
 import { CommandPalette } from './components/common/CommandPalette';
 import { RoleSwitcher } from './components/common/RoleSwitcher';
+import { FishScaleBackground } from './components/common/FishScaleBackground';
 const DashboardOverview = lazy(() => import('./components/dashboard/DashboardOverview').then(m => ({ default: m.DashboardOverview })));
 const PurchaseEntryForm = lazy(() => import('./components/purchase/PurchaseEntryForm').then(m => ({ default: m.PurchaseEntryForm })));
 const PurchaseList = lazy(() => import('./components/purchase/PurchaseList').then(m => ({ default: m.PurchaseList })));
@@ -160,6 +161,9 @@ const MainLayout: React.FC = () => {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FBFBFB] text-[#1E1E24] relative overflow-x-hidden">
+      {/* Seamless Global Fish-Skin Scale Background (whisper strength, sm tile) */}
+      <FishScaleBackground mode="fixed" strength="whisper" scaleSize="sm" />
+
       {/* Ambient Fluid Glow Orbs (Soft Blush Light Refraction) */}
       {ambientGlow && (
         <div className="liquid-ambient-backdrop" aria-hidden="true">
@@ -404,9 +408,18 @@ const MainLayout: React.FC = () => {
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 pb-24 md:pb-12">
           <Suspense
             fallback={
-              <div className="flex flex-col items-center justify-center min-h-[300px] gap-3 text-rose-600">
-                <div className="w-8 h-8 border-4 border-rose-200 border-t-rose-600 rounded-full animate-spin" />
-                <span className="text-sm font-medium text-ink-600">Loading module...</span>
+              <div className="max-w-7xl mx-auto space-y-6 py-4" aria-busy="true" aria-label="Loading module">
+                <div className="fish-scale-skeleton h-28 rounded-3xl border border-rose-100/80" />
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div className="fish-scale-skeleton h-28 rounded-2xl border border-rose-100/70" />
+                  <div className="fish-scale-skeleton h-28 rounded-2xl border border-rose-100/70" />
+                  <div className="fish-scale-skeleton h-28 rounded-2xl border border-rose-100/70" />
+                  <div className="fish-scale-skeleton h-28 rounded-2xl border border-rose-100/70" />
+                </div>
+                <div className="flex items-center justify-center gap-2.5 pt-2 text-rose-600">
+                  <div className="w-5 h-5 border-2 border-rose-200 border-t-rose-600 rounded-full animate-spin" />
+                  <span className="text-xs font-semibold text-ink-600">Loading module...</span>
+                </div>
               </div>
             }
           >

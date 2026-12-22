@@ -1,4 +1,5 @@
 import React from 'react';
+import { FishScaleBackground } from './FishScaleBackground';
 
 export type BreadcrumbItem = string | {
   label: string;
@@ -44,7 +45,9 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
   ];
 
   return (
-    <div className="mb-6 space-y-3">
+    <div className="relative overflow-hidden rounded-3xl glass-scale-header p-5 sm:p-6 mb-6">
+      <FishScaleBackground strength="whisper" scaleSize="md" sheen={true} />
+      <div className="relative z-10 space-y-3">
       {/* Breadcrumbs if provided */}
       {breadcrumbs && breadcrumbs.length > 0 && (
         <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-ink-500 font-medium">
@@ -130,6 +133,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
       </div>
 
       {children}
+      </div>
     </div>
   );
 };

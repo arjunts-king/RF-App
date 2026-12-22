@@ -11,6 +11,24 @@
     --duration-page: 340ms;
     --carousel-ease: cubic-bezier(0.16, 1, 0.3, 1);
     --carousel-duration: 320ms;
+
+    /* =====================================================================
+       FISH-SKIN SCALE DESIGN TOKENS
+       Light red & white palette only: #FFFFFF, #FDF7F7, #F6DADA, #B23A48
+       ===================================================================== */
+    --fish-scale-size-sm: 56px 33px;
+    --fish-scale-size-md: 80px 47px;
+    --fish-scale-size-lg: 116px 68px;
+
+    --fish-scale-opacity-whisper: 0.42;
+    --fish-scale-opacity-visible: 0.72;
+    --fish-scale-opacity-bold: 0.96;
+
+    /* Seamless staggered overlapping rounded fish scales (smooth default) */
+    --fish-scale-pattern-smooth: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='56' viewBox='0 0 96 56'%3E%3Cdefs%3E%3CradialGradient id='fs' cx='50%25' cy='22%25' r='78%25'%3E%3Cstop offset='0%25' stop-color='%23FFFFFF' stop-opacity='0.65'/%3E%3Cstop offset='58%25' stop-color='%23FDF7F7' stop-opacity='0.28'/%3E%3Cstop offset='100%25' stop-color='%23F6DADA' stop-opacity='0.52'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cg fill='url(%23fs)' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M-24 -28 C-24 -8 -12 0 0 0 C12 0 24 -8 24 -28 M24 -28 C24 -8 36 0 48 0 C60 0 72 -8 72 -28 M72 -28 C72 -8 84 0 96 0 C108 0 120 -8 120 -28' stroke='%23B23A48' stroke-opacity='0.09' stroke-width='0.9'/%3E%3Cpath d='M-48 0 C-48 20 -36 28 -24 28 C-12 28 0 20 0 0 M0 0 C0 20 12 28 24 28 C36 28 48 20 48 0 M48 0 C48 20 60 28 72 28 C84 28 96 20 96 0 M96 0 C96 20 108 28 120 28 C132 28 144 20 144 0' stroke='%23F6DADA' stroke-opacity='0.85' stroke-width='1.35'/%3E%3Cpath d='M-48 0 C-48 20 -36 28 -24 28 C-12 28 0 20 0 0 M0 0 C0 20 12 28 24 28 C36 28 48 20 48 0 M48 0 C48 20 60 28 72 28 C84 28 96 20 96 0 M96 0 C96 20 108 28 120 28 C132 28 144 20 144 0' fill='none' stroke='%23B23A48' stroke-opacity='0.09' stroke-width='0.7'/%3E%3Cpath d='M-24 28 C-24 48 -12 56 0 56 C12 56 24 48 24 28 M24 28 C24 48 36 56 48 56 C60 56 72 48 72 28 M72 28 C72 48 84 56 96 56 C108 56 120 48 120 28' stroke='%23F6DADA' stroke-opacity='0.85' stroke-width='1.35'/%3E%3Cpath d='M-24 28 C-24 48 -12 56 0 56 C12 56 24 48 24 28 M24 28 C24 48 36 56 48 56 C60 56 72 48 72 28 M72 28 C72 48 84 56 96 56 C108 56 120 48 120 28' fill='none' stroke='%23B23A48' stroke-opacity='0.09' stroke-width='0.7'/%3E%3C/g%3E%3C/svg%3E");
+
+    /* Optional subtly toothed fish-scale variant */
+    --fish-scale-pattern-toothed: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='56' viewBox='0 0 96 56'%3E%3Cdefs%3E%3CradialGradient id='fst' cx='50%25' cy='22%25' r='78%25'%3E%3Cstop offset='0%25' stop-color='%23FFFFFF' stop-opacity='0.65'/%3E%3Cstop offset='60%25' stop-color='%23FDF7F7' stop-opacity='0.3'/%3E%3Cstop offset='100%25' stop-color='%23F6DADA' stop-opacity='0.52'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cg fill='url(%23fst)' stroke='%23B23A48' stroke-opacity='0.10' stroke-width='0.75' stroke-linejoin='round'%3E%3Cpath d='M-48 0 Q-38 22 -30 24 L-27 27 L-24 25 L-21 27 L-18 24 Q-10 22 0 0 Q10 22 18 24 L21 27 L24 25 L27 27 L30 24 Q38 22 48 0 Q58 22 66 24 L69 27 L72 25 L75 27 L78 24 Q86 22 96 0 Q106 22 114 24 L117 27 L120 25 L123 27 L126 24 Q134 22 144 0'/%3E%3Cpath d='M-24 28 Q-14 50 -6 52 L-3 55 L0 53 L3 55 L6 52 Q14 50 24 28 Q34 50 42 52 L45 55 L48 53 L51 55 L54 52 Q62 50 72 28 Q82 50 90 52 L93 55 L96 53 L99 55 L102 52 Q110 50 120 28'/%3E%3C/g%3E%3C/svg%3E");
   }
 
   body {
@@ -165,6 +183,163 @@
 }
 
 /* =========================================================================
+   FISH-SKIN SCALE BACKGROUND, SHEEN & SHIMMER SKELETON SYSTEM
+   Animates ONLY transform and opacity for smooth mid-range mobile performance.
+   ========================================================================= */
+
+.fish-scale-backdrop {
+  overflow: hidden;
+  pointer-events: none;
+  contain: paint;
+}
+
+.fish-scale-pattern-layer {
+  position: absolute;
+  inset: 0;
+  background-repeat: repeat;
+  background-position: 0 0;
+  background-image: var(--fish-scale-pattern-smooth);
+  background-size: var(--fish-scale-active-size, var(--fish-scale-size-sm));
+  opacity: var(--fish-scale-active-opacity, var(--fish-scale-opacity-whisper));
+}
+
+.fish-scale-variant-toothed .fish-scale-pattern-layer {
+  background-image: var(--fish-scale-pattern-toothed);
+}
+
+.fish-scale-strength-whisper {
+  --fish-scale-active-opacity: var(--fish-scale-opacity-whisper);
+}
+.fish-scale-strength-visible {
+  --fish-scale-active-opacity: var(--fish-scale-opacity-visible);
+}
+.fish-scale-strength-bold {
+  --fish-scale-active-opacity: var(--fish-scale-opacity-bold);
+}
+
+.fish-scale-size-sm {
+  --fish-scale-active-size: var(--fish-scale-size-sm);
+}
+.fish-scale-size-md {
+  --fish-scale-active-size: var(--fish-scale-size-md);
+}
+.fish-scale-size-lg {
+  --fish-scale-active-size: var(--fish-scale-size-lg);
+}
+
+/* Very slow diagonal sheen highlight (like light drifting across wet fish skin) */
+@keyframes fish-scale-sheen-drift {
+  0% {
+    transform: translate3d(-60%, -60%, 0) rotate(24deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.65;
+  }
+  55% {
+    opacity: 0.45;
+  }
+  80% {
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(60%, 60%, 0) rotate(24deg);
+    opacity: 0;
+  }
+}
+
+.fish-scale-sheen-layer {
+  position: absolute;
+  inset: -45%;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.55) 42%,
+    rgba(246, 218, 218, 0.28) 52%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  will-change: transform, opacity;
+  animation: fish-scale-sheen-drift 18s ease-in-out infinite;
+}
+
+/* Loading skeleton shimmer that follows the fish-scale pattern */
+.fish-scale-skeleton {
+  position: relative;
+  overflow: hidden;
+  background-color: #fdf7f7;
+  background-image: var(--fish-scale-pattern-smooth);
+  background-size: var(--fish-scale-size-md);
+  background-repeat: repeat;
+}
+.fish-scale-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    rgba(255, 255, 255, 0) 20%,
+    rgba(255, 255, 255, 0.65) 50%,
+    rgba(255, 255, 255, 0) 80%
+  );
+  transform: translate3d(-100%, 0, 0);
+  animation: fish-scale-skeleton-shimmer 2.2s ease-in-out infinite;
+}
+@keyframes fish-scale-skeleton-shimmer {
+  0% { transform: translate3d(-100%, 0, 0); opacity: 0.4; }
+  50% { opacity: 0.9; }
+  100% { transform: translate3d(100%, 0, 0); opacity: 0.4; }
+}
+
+/* Mobile optimization: lighter pattern, larger scales, no sheen animation */
+@media (max-width: 767px) {
+  .fish-scale-pattern-layer {
+    opacity: calc(var(--fish-scale-active-opacity, 0.42) * 0.72);
+    background-size: 96px 56px;
+  }
+  .fish-scale-sheen-layer {
+    display: none !important;
+    animation: none !important;
+  }
+}
+
+/* Ensure top bar & header bands show scales softly behind frosted glass */
+.glass-scale-header {
+  position: relative;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.76);
+  backdrop-filter: blur(14px) saturate(165%);
+  -webkit-backdrop-filter: blur(14px) saturate(165%);
+  border: 1px solid rgba(246, 218, 218, 0.62);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.92), 0 6px 20px -6px rgba(178, 58, 72, 0.06);
+}
+
+/* Readability guardrail: tables, ledgers, report grids, forms & inputs stay solid white */
+.surface-solid-data,
+table,
+input,
+select,
+textarea {
+  background-image: none;
+}
+
+/* Plain background user setting & Reduce transparency consistency */
+body.plain-background .fish-scale-backdrop,
+body.plain-background .fish-gill-accent,
+body.reduce-transparency .fish-scale-backdrop,
+body.reduce-transparency .fish-gill-accent {
+  display: none !important;
+}
+body.plain-background .fish-scale-skeleton {
+  background-image: none !important;
+}
+body.plain-background .glass-scale-header,
+body.reduce-transparency .glass-scale-header {
+  background: #ffffff !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* =========================================================================
    ACCESSIBILITY & REDUCED MOTION / TRANSPARENCY
    ========================================================================= */
 
@@ -181,12 +356,15 @@
   .glass-surface-thin,
   .glass-surface-regular,
   .glass-surface-blush,
-  .glass-surface-thick {
+  .glass-surface-thick,
+  .glass-scale-header {
     background: #ffffff !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
-  .liquid-ambient-backdrop {
+  .liquid-ambient-backdrop,
+  .fish-scale-backdrop,
+  .fish-gill-accent {
     display: none !important;
   }
 }
@@ -210,6 +388,11 @@ body.reduce-transparency .liquid-ambient-backdrop {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+  .fish-scale-sheen-layer,
+  .fish-scale-skeleton::after {
+    display: none !important;
+    animation: none !important;
+  }
   .btn-liquid:hover,
   .btn-liquid:active,
   .btn-secondary-liquid:hover,
@@ -225,6 +408,11 @@ body.reduce-motion ::after {
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
+}
+body.reduce-motion .fish-scale-sheen-layer,
+body.reduce-motion .fish-scale-skeleton::after {
+  display: none !important;
+  animation: none !important;
 }
 body.reduce-motion .btn-liquid:hover,
 body.reduce-motion .btn-liquid:active,
@@ -267,6 +455,8 @@ body.reduce-motion .card-liquid-hover:hover {
   header,
   aside,
   .liquid-ambient-backdrop,
+  .fish-scale-backdrop,
+  .fish-gill-accent,
   .print\:hidden {
     display: none !important;
   }
@@ -280,10 +470,13 @@ body.reduce-motion .card-liquid-hover:hover {
   .glass-surface-thin,
   .glass-surface-regular,
   .glass-surface-blush,
-  .glass-surface-thick {
+  .glass-surface-thick,
+  .glass-scale-header,
+  .fish-scale-skeleton {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     background: #ffffff !important;
+    background-image: none !important;
     box-shadow: none !important;
   }
 

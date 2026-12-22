@@ -3,6 +3,7 @@ import { useData } from '../../context/DataContext';
 import { useAuth } from '../../context/AuthContext';
 import { useLiquidGlass } from '../../context/LiquidGlassContext';
 import { PageHeader } from '../common/PageHeader';
+import { ScalePatternPreview } from '../common/FishScaleBackground';
 import {
   Building,
   Save,
@@ -28,7 +29,9 @@ export const BusinessSettingsView: React.FC = () => {
     reduceMotion,
     setReduceMotion,
     ambientGlow,
-    setAmbientGlow
+    setAmbientGlow,
+    plainBackground,
+    setPlainBackground
   } = useLiquidGlass();
 
   const [formData, setFormData] = useState({ ...businessSettings });
@@ -217,7 +220,26 @@ export const BusinessSettingsView: React.FC = () => {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <label className="p-4 rounded-xl border border-gray-200 bg-white/70 hover:bg-white cursor-pointer transition flex flex-col justify-between card-liquid-hover">
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="font-bold text-ink-900 text-sm">Plain Background</span>
+                <input
+                  type="checkbox"
+                  checked={plainBackground}
+                  onChange={(e) => setPlainBackground(e.target.checked)}
+                  className="w-4 h-4 rounded text-rose-600 focus:ring-rose-500"
+                />
+              </div>
+              <p className="text-[11px] text-ink-500 leading-relaxed">
+                Removes the overlapping fish-scale background texture completely for a plain off-white canvas. Consistent with Reduce Transparency.
+              </p>
+            </div>
+            <span className="text-[10px] font-bold text-rose-700 mt-3 pt-2 border-t border-gray-100">
+              {plainBackground ? 'Active: Plain Off-White' : 'Default: Fish-Scale Theme'}
+            </span>
+          </label>
           <label className="p-4 rounded-xl border border-gray-200 bg-white/70 hover:bg-white cursor-pointer transition flex flex-col justify-between card-liquid-hover">
             <div>
               <div className="flex items-center justify-between mb-1.5">
@@ -278,6 +300,8 @@ export const BusinessSettingsView: React.FC = () => {
             </span>
           </label>
         </div>
+
+        <ScalePatternPreview />
       </div>
 
       {/* Database State Controls & Clean Slate */}

@@ -7,6 +7,7 @@ import { RoleBadge } from './RoleBadge';
 import { RoleSwitcher } from './RoleSwitcher';
 import { Modal } from './Modal';
 import { NotificationsPopover } from './NotificationsPopover';
+import { FishScaleBackground } from './FishScaleBackground';
 import {
   Wifi,
   WifiOff,
@@ -67,7 +68,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const { currentUser, permissions } = useAuth();
   const { activeFinancialYear, setActiveFinancialYear } = useFinancialYear();
   const { isOnline, offlineQueue, syncOfflineQueue, businessSettings, purchases, processingEntries, salesInvoices } = useData();
-  const { reduceTransparency, setReduceTransparency, reduceMotion, setReduceMotion, ambientGlow, setAmbientGlow } = useLiquidGlass();
+  const { reduceTransparency, setReduceTransparency, reduceMotion, setReduceMotion, ambientGlow, setAmbientGlow, plainBackground, setPlainBackground } = useLiquidGlass();
   const [showProfile, setShowProfile] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [activeMegaMenu, setActiveMegaMenu] = useState<'purchase' | 'production' | 'sales' | 'inventory' | 'performance' | 'bank' | null>(null);
@@ -316,8 +317,9 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-40 glass-surface-thin border-b border-white/75 px-4 lg:px-6 py-2.5 transition-all">
-        <div className="flex items-center justify-between gap-3">
+      <header className="sticky top-0 z-40 glass-scale-header border-b border-rose-200/50 px-4 lg:px-6 py-2.5 transition-all">
+        <FishScaleBackground strength="whisper" scaleSize="md" sheen={true} className="z-0" />
+        <div className="relative z-10 flex items-center justify-between gap-3">
           {/* Brand Logo & Title with Home Link */}
           <div className="flex items-center gap-3">
             {onOpenMobileMenu && (
@@ -760,6 +762,19 @@ export const Navbar: React.FC<NavbarProps> = ({
                   type="checkbox"
                   checked={ambientGlow}
                   onChange={(e) => setAmbientGlow(e.target.checked)}
+                  className="w-4 h-4 rounded text-rose-600 focus:ring-rose-500"
+                />
+              </label>
+
+              <label className="flex items-center justify-between p-2 rounded-lg bg-gray-50 hover:bg-rose-50/40 cursor-pointer transition">
+                <div>
+                  <span className="font-bold text-ink-900 block">Plain Background</span>
+                  <span className="text-[11px] text-ink-500">Removes the fish-scale pattern completely (also off with Reduce Transparency)</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={plainBackground}
+                  onChange={(e) => setPlainBackground(e.target.checked)}
                   className="w-4 h-4 rounded text-rose-600 focus:ring-rose-500"
                 />
               </label>

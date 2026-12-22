@@ -7,6 +7,8 @@ interface LiquidGlassContextType {
   setReduceMotion: (val: boolean) => void;
   ambientGlow: boolean;
   setAmbientGlow: (val: boolean) => void;
+  plainBackground: boolean;
+  setPlainBackground: (val: boolean) => void;
 }
 
 const LiquidGlassContext = createContext<LiquidGlassContextType | undefined>(undefined);
@@ -35,6 +37,11 @@ export const LiquidGlassProvider: React.FC<{ children: ReactNode }> = ({ childre
     return saved !== null ? saved === 'true' : true;
   });
 
+  const [plainBackground, setPlainBackgroundState] = useState<boolean>(() => {
+    const saved = localStorage.getItem('rf_plain_background');
+    return saved !== null ? saved === 'true' : false;
+  });
+
   const setReduceTransparency = (val: boolean) => {
     setReduceTransparencyState(val);
     localStorage.setItem('rf_reduce_transparency', String(val));
@@ -50,6 +57,11 @@ export const LiquidGlassProvider: React.FC<{ children: ReactNode }> = ({ childre
     localStorage.setItem('rf_ambient_glow', String(val));
   };
 
+  const setPlainBackground = (val: boolean) => {
+    setPlainBackgroundState(val);
+    localStorage.setItem('rf_plain_background', String(val));
+  };
+
   useEffect(() => {
     if (typeof document !== 'undefined') {
       document.body.classList.toggle('reduce-transparency', reduceTransparency);
@@ -62,6 +74,12 @@ export const LiquidGlassProvider: React.FC<{ children: ReactNode }> = ({ childre
     }
   }, [reduceMotion]);
 
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.body.classList.toggle('plain-background', plainBackground);
+    }
+  }, [plainBackground]);
+
   return (
     <LiquidGlassContext.Provider
       value={{
@@ -70,7 +88,9 @@ export const LiquidGlassProvider: React.FC<{ children: ReactNode }> = ({ childre
         reduceMotion,
         setReduceMotion,
         ambientGlow,
-        setAmbientGlow
+        setAmbientGlow,
+        plainBackground,
+        setPlainBackground
       }}
     >
       {children}
