@@ -274,4 +274,8 @@ test('drCrFilter filters strictly Dr or Cr transactions in Bank Account Ledger a
 
   const drHead = generateTransactionHeadLedger({}, txns, accountsMap, headsMap, { drCrFilter: 'Dr' });
   assert.ok(drHead.rows.every((r) => r.paymentAmount > 0 && r.receiptAmount === 0));
+
+  const cashHead = generateTransactionHeadLedger({}, txns, accountsMap, headsMap, { bankAccountId: 'acc-cash' });
+  assert.equal(cashHead.rows.length, 1);
+  assert.equal(cashHead.rows[0].bankAccountId, 'acc-cash');
 });

@@ -156,6 +156,7 @@ export interface LedgerFilterOptions {
   dateTo?: string;
   asOfDate?: string;
   financialYear?: string;
+  bankAccountId?: string;
   partyId?: string;
   paymentMode?: BankPaymentMode | 'ALL';
   drCrFilter?: 'ALL' | 'Dr' | 'Cr';
@@ -172,6 +173,9 @@ export function matchesTransactionFilters(
   if (filters.asOfDate && t.date > filters.asOfDate) return false;
   if (filters.dateFrom && t.date < filters.dateFrom) return false;
   if (filters.dateTo && t.date > filters.dateTo) return false;
+  if (filters.bankAccountId && filters.bankAccountId !== 'ALL') {
+    if (t.bankAccountId !== filters.bankAccountId && t.toAccountId !== filters.bankAccountId) return false;
+  }
   if (filters.partyId && filters.partyId !== 'ALL') {
     if (t.partyId !== filters.partyId && t.partyName !== filters.partyId) return false;
   }

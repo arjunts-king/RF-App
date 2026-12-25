@@ -21,6 +21,7 @@ export const TransactionHeadLedgerView: React.FC = () => {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [fyFilter, setFyFilter] = useState('ALL');
+  const [bankAccountFilter, setBankAccountFilter] = useState('ALL');
   const [partyFilter, setPartyFilter] = useState('ALL');
   const [modeFilter, setModeFilter] = useState<'ALL' | BankPaymentMode>('ALL');
   const [drCrFilter, setDrCrFilter] = useState<'ALL' | 'Dr' | 'Cr'>('ALL');
@@ -41,11 +42,12 @@ export const TransactionHeadLedgerView: React.FC = () => {
       dateFrom: dateFrom || undefined,
       dateTo: dateTo || undefined,
       financialYear: fyFilter !== 'ALL' ? fyFilter : undefined,
+      bankAccountId: bankAccountFilter !== 'ALL' ? bankAccountFilter : undefined,
       partyId: partyFilter !== 'ALL' ? partyFilter : undefined,
       paymentMode: modeFilter,
       drCrFilter,
     }),
-    [dateFrom, dateTo, fyFilter, partyFilter, modeFilter, drCrFilter]
+    [dateFrom, dateTo, fyFilter, bankAccountFilter, partyFilter, modeFilter, drCrFilter]
   );
 
   const ledger = useMemo(
@@ -175,7 +177,7 @@ export const TransactionHeadLedgerView: React.FC = () => {
       </div>
 
       {/* Filters */}
-      <div className="bg-white/75 backdrop-blur-md p-4 rounded-2xl border border-white/80 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5">
+      <div className="bg-white/75 backdrop-blur-md p-4 rounded-2xl border border-white/80 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-8 gap-2.5">
         <select
           value={filterMode}
           onChange={(e) => setFilterMode(e.target.value as any)}
@@ -226,6 +228,18 @@ export const TransactionHeadLedgerView: React.FC = () => {
           onChange={(e) => setDateTo(e.target.value)}
           className="px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 bg-white"
         />
+        <select
+          value={bankAccountFilter}
+          onChange={(e) => setBankAccountFilter(e.target.value)}
+          className="px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 bg-white"
+        >
+          <option value="ALL">All Bank Accounts</option>
+          {bankAccounts.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
+          ))}
+        </select>
         <select
           value={partyFilter}
           onChange={(e) => setPartyFilter(e.target.value)}
