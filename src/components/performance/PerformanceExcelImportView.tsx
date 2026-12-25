@@ -22,6 +22,7 @@ interface ParsedExpenseRow {
   invoiceNo: string;
   serialNo?: string;
   itemName?: string;
+  lineCartonsCount?: number;
   eiaExpense: number;
   cartonExpense: number;
   cover: number;
@@ -45,6 +46,7 @@ interface ParsedSalesRow {
   rowIndex: number;
   invoiceNo: string;
   itemName?: string;
+  cartonsCount?: number;
   drawbackExpected: number;
   drawbackReceived: number;
   rodtepExpected: number;
@@ -259,17 +261,26 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
           const invCol = invIndices.length > 1 ? invIndices[1] : invIndices[0] ?? -1;
 
           const itemCol = normHeaders.findIndex((h) => h === 'item' || h === 'specieshead');
+          const kgCol = normHeaders.findIndex((h) => h === 'kg' || h === 'weightkg');
           const eiaCol = normHeaders.findIndex((h) => h === 'eiaexpense' || h === 'eia');
-          // Carton appears twice: 1st = qty, 2nd = carton expense
+          // Carton appears twice: 1st = qty (before Kg/EIA), 2nd = carton expense
           const cartonIndices = normHeaders
             .map((h, idx) => (h === 'carton' || h === 'cartonexpense' ? idx : -1))
             .filter((idx) => idx >= 0);
+          const cartonQtyCol =
+            normHeaders.findIndex((h) => h === 'cartonqty' || h === 'cartons') >= 0
+              ? normHeaders.findIndex((h) => h === 'cartonqty' || h === 'cartons')
+              : cartonIndices.find((idx) => {
+                  if (normHeaders[idx] === 'cartonexpense') return false;
+                  if (cartonIndices.length > 1) return idx === cartonIndices[0];
+                  if (eiaCol >= 0) return idx < eiaCol;
+                  if (kgCol >= 0) return idx < kgCol;
+                  return false;
+                }) ?? -1;
           const cartonExpCol =
             normHeaders.findIndex((h) => h === 'cartonexpense') >= 0
               ? normHeaders.findIndex((h) => h === 'cartonexpense')
-              : cartonIndices.length > 1
-              ? cartonIndices[1]
-              : -1;
+              : cartonIndices.find((idx) => idx !== cartonQtyCol) ?? -1;
           const coverCol = normHeaders.findIndex((h) => h === 'cover');
           const freightCol = normHeaders.findIndex((h) => h === 'freight');
           const courierCol = normHeaders.findIndex((h) => h === 'courier');
@@ -295,6 +306,13 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
             const invNo = invCol >= 0 ? String(row[invCol] ?? '').trim() : '';
             if (!invNo || invNo.toLowerCase() === 'totals' || invNo.toLowerCase().startsWith('filtered')) continue;
 
+            const lineCartonsCount =
+              cartonQtyCol >= 0 &&
+              row[cartonQtyCol] !== undefined &&
+              row[cartonQtyCol] !== null &&
+              String(row[cartonQtyCol]).trim() !== ''
+                ? parseNum(row[cartonQtyCol])
+                : undefined;
             const eiaExpense = eiaCol >= 0 ? parseNum(row[eiaCol]) : 0;
             const cartonExpense = cartonExpCol >= 0 ? parseNum(row[cartonExpCol]) : 0;
             const cover = coverCol >= 0 ? parseNum(row[coverCol]) : 0;
@@ -333,6 +351,7 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
               invoiceNo: invNo,
               serialNo: serialCol >= 0 ? String(row[serialCol] ?? '').trim() : undefined,
               itemName: itemCol >= 0 ? String(row[itemCol] ?? '').trim() : undefined,
+              lineCartonsCount,
               eiaExpense,
               cartonExpense,
               cover,
@@ -355,6 +374,7 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
         } else if (isSalesSheet) {
           const invCol = normHeaders.findIndex((h) => h === 'invno' || h === 'invoiceno' || h === 'invoicenumber');
           const itemCol = normHeaders.findIndex((h) => h === 'item' || h === 'specieshead');
+          const cartonCol = normHeaders.findIndex((h) => h === 'carton' || h === 'cartons' || h === 'cartonqty');
           const dbCol = normHeaders.findIndex((h) => h === 'drawback' || h === 'drawbackreceived');
           const dbExpCol = normHeaders.findIndex((h) => h === 'drawbackexpected');
           const rtCol = normHeaders.findIndex((h) => h === 'rotdep' || h === 'rodtep' || h === 'rotdepreceived' || h === 'rodtepreceived');
@@ -365,6 +385,13 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
             const invNo = invCol >= 0 ? String(row[invCol] ?? '').trim() : '';
             if (!invNo || invNo.toLowerCase() === 'totals') continue;
 
+            const cartonsCount =
+              cartonCol >= 0 &&
+              row[cartonCol] !== undefined &&
+              row[cartonCol] !== null &&
+              String(row[cartonCol]).trim() !== ''
+                ? parseNum(row[cartonCol])
+                : undefined;
             const dbRec = dbCol >= 0 ? parseNum(row[dbCol]) : 0;
             const dbExp = dbExpCol >= 0 ? parseNum(row[dbExpCol]) : dbRec;
             const rtRec = rtCol >= 0 ? parseNum(row[rtCol]) : 0;
@@ -377,6 +404,7 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
               rowIndex: r + 1,
               invoiceNo: invNo,
               itemName: itemCol >= 0 ? String(row[itemCol] ?? '').trim() : undefined,
+              cartonsCount,
               drawbackExpected: dbExp,
               drawbackReceived: dbRec,
               rodtepExpected: rtExp,
@@ -415,6 +443,7 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
       const updated = {
         ...existing,
         serialNo: row.serialNo || existing.serialNo,
+        lineCartonsCount: row.lineCartonsCount !== undefined ? row.lineCartonsCount : existing.lineCartonsCount,
         eiaExpense: row.eiaExpense,
         cartonExpense: row.cartonExpense,
         cover: row.cover,
@@ -442,6 +471,7 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
       upsertSalesEntry(
         {
           ...existing,
+          cartonsCount: row.cartonsCount !== undefined ? row.cartonsCount : existing.cartonsCount,
           drawbackExpected: row.drawbackExpected,
           drawbackReceived: row.drawbackReceived,
           drawbackPending: Math.max(0, Number((row.drawbackExpected - row.drawbackReceived).toFixed(2))),
@@ -573,6 +603,7 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
                   <tr>
                     <th className="p-2.5 text-left">Status</th>
                     <th className="p-2.5 text-left">Inv No.</th>
+                    <th className="p-2.5 text-right">Carton Qty</th>
                     <th className="p-2.5 text-right">EIA</th>
                     <th className="p-2.5 text-right">Carton</th>
                     <th className="p-2.5 text-right">Cover</th>
@@ -603,6 +634,7 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
                         )}
                       </td>
                       <td className="p-2.5 font-mono font-bold text-rose-800">{r.invoiceNo}</td>
+                      <td className="p-2.5 text-right">{r.lineCartonsCount ?? '—'}</td>
                       <td className="p-2.5 text-right">{r.eiaExpense}</td>
                       <td className="p-2.5 text-right">{r.cartonExpense}</td>
                       <td className="p-2.5 text-right">{r.cover}</td>
@@ -626,6 +658,7 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
                   <tr>
                     <th className="p-2.5 text-left">Status</th>
                     <th className="p-2.5 text-left">Inv No.</th>
+                    <th className="p-2.5 text-right">Carton</th>
                     <th className="p-2.5 text-right">Drawback Expected</th>
                     <th className="p-2.5 text-right">Drawback Received</th>
                     <th className="p-2.5 text-right">RoTDEP Expected</th>
@@ -647,6 +680,7 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
                         )}
                       </td>
                       <td className="p-2.5 font-mono font-bold text-rose-800">{r.invoiceNo}</td>
+                      <td className="p-2.5 text-right">{r.cartonsCount ?? '—'}</td>
                       <td className="p-2.5 text-right">{formatINR(r.drawbackExpected)}</td>
                       <td className="p-2.5 text-right">{formatINR(r.drawbackReceived)}</td>
                       <td className="p-2.5 text-right">{formatINR(r.rodtepExpected)}</td>
