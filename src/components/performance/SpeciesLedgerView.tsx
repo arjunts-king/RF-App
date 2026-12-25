@@ -39,6 +39,7 @@ export const SpeciesLedgerView: React.FC = () => {
     speciesHeads,
     customers,
     purchases,
+    peelingExpenses,
     inventoryItems,
     inventoryMappings,
     inventoryCalculation,
@@ -126,6 +127,27 @@ export const SpeciesLedgerView: React.FC = () => {
       return true;
     });
   }, [purchases, purchaseSpecies, species, speciesHeads, selectedHeadId, filters]);
+
+  const scopedPeelingExpenses = useMemo(() => {
+    return (peelingExpenses || []).filter((pe) => {
+      if (pe.isVoided) return false;
+      const { headId } = resolvePurchaseSpeciesHead(
+        { speciesId: pe.speciesId, remarks: pe.speciesName || '' },
+        purchaseSpecies,
+        speciesHeads,
+        species
+      );
+      if (selectedHeadId !== 'ALL' && headId !== selectedHeadId) return false;
+      if (filters.speciesHeadIds.length > 0 && !filters.speciesHeadIds.includes(headId)) return false;
+      if (filters.financialYear && pe.financialYear && pe.financialYear !== filters.financialYear) return false;
+      if (pe.date) {
+        if (filters.dateFrom && pe.date < filters.dateFrom) return false;
+        if (filters.dateTo && pe.date > filters.dateTo) return false;
+        if (filters.month && !pe.date.startsWith(filters.month)) return false;
+      }
+      return true;
+    });
+  }, [peelingExpenses, purchaseSpecies, species, speciesHeads, selectedHeadId, filters]);
 
   // Opening & Closing Stock from Inventory module (weighted average cost)
   const { openingStock, closingStock } = useMemo(() => {
@@ -369,7 +391,8 @@ export const SpeciesLedgerView: React.FC = () => {
     const rodtepTotal = scopedSales.reduce((s, r) => s + (r.rodtepReceived || 0), 0);
     const purchaseTotal = scopedPurchases.reduce((s, p) => s + (p.grossPurchaseValue ?? p.purchaseValue ?? 0), 0);
     const totalPurchaseSideExp = scopedPurchases.reduce((s, p) => s + (p.totalExpenses || 0), 0);
-    const landedPurchaseTotal = purchaseTotal + totalPurchaseSideExp;
+    const totalPeelingExp = scopedPeelingExpenses.reduce((s, pe) => s + (Number(pe.amount) || 0), 0);
+    const landedPurchaseTotal = purchaseTotal + totalPurchaseSideExp + totalPeelingExp;
 
     const eia = scopedExpenses.reduce((s, e) => s + e.eiaExpense, 0);
     const carton = scopedExpenses.reduce((s, e) => s + e.cartonExpense, 0);
@@ -448,7 +471,7 @@ export const SpeciesLedgerView: React.FC = () => {
       drawbackTotal,
       rodtepTotal,
     };
-  }, [salesModuleRows, scopedSales, scopedPurchases, scopedExpenses, closingStock, openingStock]);
+  }, [salesModuleRows, scopedSales, scopedPurchases, scopedPeelingExpenses, scopedExpenses, closingStock, openingStock]);
 
   if (!permissions.canViewPerformanceLedger) {
     return (
@@ -800,10 +823,34 @@ export const SpeciesLedgerView: React.FC = () => {
                         </tr>
                       );
                     })}
+                    {scopedPeelingExpenses.map((pe) => {
+                      const resolved = resolvePurchaseSpeciesHead(
+                        { speciesId: pe.speciesId, remarks: pe.speciesName || '' },
+                        purchaseSpecies,
+                        speciesHeads,
+                        species
+                      );
+                      const spLabel = pe.speciesName || resolved.species?.name || resolved.headName;
+                      return (
+                        <tr key={pe.id} className="bg-amber-50/40">
+                          <td className="p-2 font-mono font-bold text-amber-800">{pe.voucherNo || 'PEEL'}</td>
+                          <td className="p-2">{pe.date ? formatDDMMYYYY(pe.date) : '—'}</td>
+                          <td className="p-2">
+                            {spLabel}
+                            {pe.contractorOrRemarks ? ` (${pe.contractorOrRemarks})` : ' (Peeling)'}
+                          </td>
+                          <td className="p-2 text-right">{pe.weightKg ? pe.weightKg.toFixed(2) : '—'}</td>
+                          <td className="p-2 text-right font-bold text-amber-900">{formatINR(Number(pe.amount) || 0)}</td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                   <tfoot>
                     <tr className="bg-gray-50 border-t-2 font-bold text-ink-900">
-                      <td className="p-2" colSpan={3}>Total ({scopedPurchases.length} lots)</td>
+                      <td className="p-2" colSpan={3}>
+                        Total ({scopedPurchases.length} lots
+                        {scopedPeelingExpenses.length > 0 ? ` + ${scopedPeelingExpenses.length} peeling` : ''})
+                      </td>
                       <td className="p-2 text-right">
                         {scopedPurchases.reduce((s, p) => s + (p.weightKg || 0), 0).toFixed(2)}
                       </td>

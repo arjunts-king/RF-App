@@ -38,6 +38,7 @@ export const PerformanceDashboard: React.FC<PerformanceDashboardProps> = ({ onNa
     speciesHeads,
     customers,
     purchases,
+    peelingExpenses,
     inventoryCalculation,
   } = useData();
   const { performanceExpenses, performanceSales, filters, syncFromInvoices } = usePerformance();
@@ -69,6 +70,26 @@ export const PerformanceDashboard: React.FC<PerformanceDashboardProps> = ({ onNa
     });
   }, [purchases, purchaseSpecies, speciesHeads, species, filters]);
 
+  const filteredPeelingExpenses = useMemo(() => {
+    return (peelingExpenses || []).filter((pe) => {
+      if (pe.isVoided) return false;
+      const { headId } = resolvePurchaseSpeciesHead(
+        { speciesId: pe.speciesId, remarks: pe.speciesName || '' },
+        purchaseSpecies,
+        speciesHeads,
+        species
+      );
+      if (filters.speciesHeadIds.length > 0 && !filters.speciesHeadIds.includes(headId)) return false;
+      if (filters.financialYear && pe.financialYear && pe.financialYear !== filters.financialYear) return false;
+      if (pe.date) {
+        if (filters.dateFrom && pe.date < filters.dateFrom) return false;
+        if (filters.dateTo && pe.date > filters.dateTo) return false;
+        if (filters.month && !pe.date.startsWith(filters.month)) return false;
+      }
+      return true;
+    });
+  }, [peelingExpenses, purchaseSpecies, speciesHeads, species, filters]);
+
   const kpis = useMemo(() => {
     const totalSalesINR = filteredSales.reduce(
       (s, r) => s + getScopedSalesEntryMetrics(r, filters.speciesHeadIds).salesAmountINR,
@@ -86,7 +107,11 @@ export const PerformanceDashboard: React.FC<PerformanceDashboardProps> = ({ onNa
       (s, p) => s + (p.totalExpenses || 0),
       0
     );
-    const totalPurchaseCost = totalPurchaseValue + totalPurchaseExpenses;
+    const totalPeelingExpenses = filteredPeelingExpenses.reduce(
+      (s, pe) => s + (Number(pe.amount) || 0),
+      0
+    );
+    const totalPurchaseCost = totalPurchaseValue + totalPurchaseExpenses + totalPeelingExpenses;
     const drawbackReceived = filteredSales.reduce(
       (s, r) => s + getScopedSalesEntryMetrics(r, filters.speciesHeadIds).drawbackReceived,
       0
@@ -114,7 +139,7 @@ export const PerformanceDashboard: React.FC<PerformanceDashboardProps> = ({ onNa
       totalSalesINR,
       totalExpenses,
       totalPurchaseValue,
-      totalPurchaseExpenses,
+      totalPurchaseExpenses: totalPurchaseExpenses + totalPeelingExpenses,
       totalPurchaseCost,
       drawbackReceived,
       drawbackPending,
@@ -125,7 +150,7 @@ export const PerformanceDashboard: React.FC<PerformanceDashboardProps> = ({ onNa
       profitPct,
       pendingExpenseCount,
     };
-  }, [filteredSales, filteredExpenses, filteredPurchases, inventoryCalculation]);
+  }, [filteredSales, filteredExpenses, filteredPurchases, filteredPeelingExpenses, inventoryCalculation]);
 
   // Month-wise trend
   const monthTrendData = useMemo(() => {
