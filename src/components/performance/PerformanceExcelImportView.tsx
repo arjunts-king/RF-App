@@ -146,6 +146,8 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
         'Ice',
         'Commission (Buyer Agent)',
         'C&F Charges (Jeby)',
+        'Container Loading Expense',
+        'Container Bata',
         'Other Expense',
         'Grand Total',
       ],
@@ -294,10 +296,19 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
             (h) => h === 'cnfchargesjeby' || h === 'cfchargesjeby' || h === 'cnfcharges' || h === 'cfcharges'
           );
           const containerLoadingCol = normHeaders.findIndex(
-            (h) => h === 'containerloadingexpense' || h === 'containerloading'
+            (h) =>
+              h === 'containerloadingexpense' ||
+              h === 'containerloading' ||
+              h === 'containerloadingexp' ||
+              h === 'contloadingexpense' ||
+              h === 'contloading'
           );
           const containerBataCol = normHeaders.findIndex(
-            (h) => h === 'containerbata'
+            (h) =>
+              h === 'containerbata' ||
+              h === 'containerbataexpense' ||
+              h === 'contbata' ||
+              h === 'bata'
           );
           const otherCol = normHeaders.findIndex((h) => h === 'otherexpense' || h === 'other');
 
