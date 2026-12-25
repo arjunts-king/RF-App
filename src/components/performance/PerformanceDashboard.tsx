@@ -163,6 +163,8 @@ export const PerformanceDashboard: React.FC<PerformanceDashboardProps> = ({ onNa
       Ice: 0,
       'Commission (Buyer Agent)': 0,
       'C&F Charges (Jeby)': 0,
+      'Container Loading Expense': 0,
+      'Container Bata': 0,
       'Other Expense': 0,
     };
     filteredExpenses.forEach((e) => {
@@ -175,6 +177,8 @@ export const PerformanceDashboard: React.FC<PerformanceDashboardProps> = ({ onNa
       sums.Ice += e.ice;
       sums['Commission (Buyer Agent)'] += e.commissionBuyerAgent || 0;
       sums['C&F Charges (Jeby)'] += e.cnfChargesJeby || 0;
+      sums['Container Loading Expense'] += e.containerLoadingExpense || 0;
+      sums['Container Bata'] += e.containerBata || 0;
       sums['Other Expense'] += e.otherExpense;
     });
     return Object.entries(sums)

@@ -898,6 +898,8 @@ export interface PerformanceExpenseEntry {
   commissionExpense?: number;
   commissionBuyerAgent?: number;
   cnfChargesJeby?: number;
+  containerLoadingExpense?: number;
+  containerBata?: number;
   otherExpense: number;
   grandTotal: number;
   expensesComplete: boolean;

@@ -64,6 +64,8 @@ export function computeExpenseGrandTotal(e: Partial<PerformanceExpenseEntry>): n
       (Number(e.ice) || 0) +
       (Number(e.commissionBuyerAgent) || 0) +
       (Number(e.cnfChargesJeby) || 0) +
+      (Number(e.containerLoadingExpense) || 0) +
+      (Number(e.containerBata) || 0) +
       (Number(e.otherExpense) || 0)
     ).toFixed(2)
   );
@@ -107,6 +109,8 @@ interface PerformanceContextValue {
       commissionExpense?: number;
       commissionBuyerAgent?: number;
       cnfChargesJeby?: number;
+      containerLoadingExpense?: number;
+      containerBata?: number;
       otherExpense?: number;
     },
     splitBasis: 'weight' | 'value',
@@ -309,6 +313,8 @@ export const PerformanceProvider: React.FC<{ children: React.ReactNode; financia
         commissionExpense?: number;
         commissionBuyerAgent?: number;
         cnfChargesJeby?: number;
+        containerLoadingExpense?: number;
+        containerBata?: number;
         otherExpense?: number;
       },
       splitBasis: 'weight' | 'value',
@@ -350,6 +356,8 @@ export const PerformanceProvider: React.FC<{ children: React.ReactNode; financia
             commissionExpense: expenses.commissionExpense !== undefined ? Number((expenses.commissionExpense * ratio).toFixed(2)) : (row.commissionExpense || 0),
             commissionBuyerAgent: expenses.commissionBuyerAgent !== undefined ? Number((expenses.commissionBuyerAgent * ratio).toFixed(2)) : (row.commissionBuyerAgent || 0),
             cnfChargesJeby: expenses.cnfChargesJeby !== undefined ? Number((expenses.cnfChargesJeby * ratio).toFixed(2)) : (row.cnfChargesJeby || 0),
+            containerLoadingExpense: expenses.containerLoadingExpense !== undefined ? Number((expenses.containerLoadingExpense * ratio).toFixed(2)) : (row.containerLoadingExpense || 0),
+            containerBata: expenses.containerBata !== undefined ? Number((expenses.containerBata * ratio).toFixed(2)) : (row.containerBata || 0),
             otherExpense: expenses.otherExpense !== undefined ? Number((expenses.otherExpense * ratio).toFixed(2)) : row.otherExpense,
             updatedAt: now,
           };
@@ -424,6 +432,8 @@ export const PerformanceProvider: React.FC<{ children: React.ReactNode; financia
             commissionExpense: (cur.commissionExpense || 0) + (e.commissionExpense || 0),
             commissionBuyerAgent: (cur.commissionBuyerAgent || 0) + (e.commissionBuyerAgent || 0),
             cnfChargesJeby: (cur.cnfChargesJeby || 0) + (e.cnfChargesJeby || 0),
+            containerLoadingExpense: (cur.containerLoadingExpense || 0) + (e.containerLoadingExpense || 0),
+            containerBata: (cur.containerBata || 0) + (e.containerBata || 0),
             otherExpense: (cur.otherExpense || 0) + (e.otherExpense || 0),
           });
         }
@@ -603,6 +613,8 @@ export const PerformanceProvider: React.FC<{ children: React.ReactNode; financia
           commissionExpense: existingExp?.commissionExpense ?? 0,
           commissionBuyerAgent: existingExp?.commissionBuyerAgent ?? 0,
           cnfChargesJeby: existingExp?.cnfChargesJeby ?? 0,
+          containerLoadingExpense: existingExp?.containerLoadingExpense ?? 0,
+          containerBata: existingExp?.containerBata ?? 0,
           otherExpense: existingExp?.otherExpense ?? 0,
           grandTotal: existingExp ? computeExpenseGrandTotal(existingExp) : 0,
           expensesComplete: existingExp ? computeExpenseGrandTotal(existingExp) > 0 : false,

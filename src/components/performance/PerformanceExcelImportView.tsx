@@ -32,6 +32,8 @@ interface ParsedExpenseRow {
   commissionExpense: number;
   commissionBuyerAgent: number;
   cnfChargesJeby: number;
+  containerLoadingExpense: number;
+  containerBata: number;
   otherExpense: number;
   grandTotal: number;
   matchedId?: string;
@@ -164,6 +166,8 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
           e.ice,
           e.commissionBuyerAgent || 0,
           e.cnfChargesJeby || 0,
+          e.containerLoadingExpense || 0,
+          e.containerBata || 0,
           e.otherExpense,
           e.grandTotal,
         ]),
@@ -278,6 +282,12 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
           const cnfJebyCol = normHeaders.findIndex(
             (h) => h === 'cnfchargesjeby' || h === 'cfchargesjeby' || h === 'cnfcharges' || h === 'cfcharges'
           );
+          const containerLoadingCol = normHeaders.findIndex(
+            (h) => h === 'containerloadingexpense' || h === 'containerloading'
+          );
+          const containerBataCol = normHeaders.findIndex(
+            (h) => h === 'containerbata'
+          );
           const otherCol = normHeaders.findIndex((h) => h === 'otherexpense' || h === 'other');
 
           for (let r = headerRowIdx + 1; r < aoa.length; r++) {
@@ -295,6 +305,8 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
             const commissionExpense = commissionCol >= 0 ? parseNum(row[commissionCol]) : 0;
             const commissionBuyerAgent = commissionBuyerAgentCol >= 0 ? parseNum(row[commissionBuyerAgentCol]) : 0;
             const cnfChargesJeby = cnfJebyCol >= 0 ? parseNum(row[cnfJebyCol]) : 0;
+            const containerLoadingExpense = containerLoadingCol >= 0 ? parseNum(row[containerLoadingCol]) : 0;
+            const containerBata = containerBataCol >= 0 ? parseNum(row[containerBataCol]) : 0;
             const otherExpense = otherCol >= 0 ? parseNum(row[otherCol]) : 0;
             const grandTotal = Number(
               (
@@ -307,6 +319,8 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
                 ice +
                 commissionBuyerAgent +
                 cnfChargesJeby +
+                containerLoadingExpense +
+                containerBata +
                 otherExpense
               ).toFixed(2)
             );
@@ -329,6 +343,8 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
               commissionExpense,
               commissionBuyerAgent,
               cnfChargesJeby,
+              containerLoadingExpense,
+              containerBata,
               otherExpense,
               grandTotal,
               matchedId: match?.id,
@@ -409,6 +425,8 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
         commissionExpense: row.commissionExpense,
         commissionBuyerAgent: row.commissionBuyerAgent,
         cnfChargesJeby: row.cnfChargesJeby,
+        containerLoadingExpense: row.containerLoadingExpense,
+        containerBata: row.containerBata,
         otherExpense: row.otherExpense,
       };
       updated.grandTotal = computeExpenseGrandTotal(updated);
@@ -564,6 +582,8 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
                     <th className="p-2.5 text-right">Ice</th>
                     <th className="p-2.5 text-right">Comm (Buyer Agent)</th>
                     <th className="p-2.5 text-right">C&amp;F (Jeby)</th>
+                    <th className="p-2.5 text-right">Cont. Loading</th>
+                    <th className="p-2.5 text-right">Cont. Bata</th>
                     <th className="p-2.5 text-right">Other</th>
                     <th className="p-2.5 text-right">Grand Total</th>
                   </tr>
@@ -592,6 +612,8 @@ export const PerformanceExcelImportView: React.FC<{ onNavigate?: (tab: string) =
                       <td className="p-2.5 text-right">{r.ice}</td>
                       <td className="p-2.5 text-right">{r.commissionBuyerAgent}</td>
                       <td className="p-2.5 text-right">{r.cnfChargesJeby}</td>
+                      <td className="p-2.5 text-right">{r.containerLoadingExpense}</td>
+                      <td className="p-2.5 text-right">{r.containerBata}</td>
                       <td className="p-2.5 text-right">{r.otherExpense}</td>
                       <td className="p-2.5 text-right font-bold">{formatINR(r.grandTotal)}</td>
                     </tr>

@@ -425,16 +425,18 @@ export function exportExpenseAnalysisExcel(entries: PerformanceExpenseEntry[]): 
       ice: acc.ice + e.ice,
       commissionBuyerAgent: acc.commissionBuyerAgent + (e.commissionBuyerAgent || 0),
       cnfChargesJeby: acc.cnfChargesJeby + (e.cnfChargesJeby || 0),
+      containerLoadingExpense: acc.containerLoadingExpense + (e.containerLoadingExpense || 0),
+      containerBata: acc.containerBata + (e.containerBata || 0),
       other: acc.other + e.otherExpense,
       grandTotal: acc.grandTotal + e.grandTotal,
     }),
-    { carton: 0, kg: 0, eia: 0, cartonExp: 0, cover: 0, freight: 0, courier: 0, freezing: 0, ice: 0, commissionBuyerAgent: 0, cnfChargesJeby: 0, other: 0, grandTotal: 0 }
+    { carton: 0, kg: 0, eia: 0, cartonExp: 0, cover: 0, freight: 0, courier: 0, freezing: 0, ice: 0, commissionBuyerAgent: 0, cnfChargesJeby: 0, containerLoadingExpense: 0, containerBata: 0, other: 0, grandTotal: 0 }
   );
 
   const aoa: (string | number)[][] = [
-    ['', '', '', '', totals.carton, totals.kg, totals.eia, totals.cartonExp, totals.cover, totals.freight, totals.courier, totals.freezing, totals.ice, totals.commissionBuyerAgent, totals.cnfChargesJeby, totals.other, totals.grandTotal],
+    ['', '', '', '', totals.carton, totals.kg, totals.eia, totals.cartonExp, totals.cover, totals.freight, totals.courier, totals.freezing, totals.ice, totals.commissionBuyerAgent, totals.cnfChargesJeby, totals.containerLoadingExpense, totals.containerBata, totals.other, totals.grandTotal],
     ['Direct Expense Analysis'],
-    ['Inv No.', 'Item', 'Inv Date', 'Inv No.', 'Carton', 'Kg', 'EIA Expense', 'Carton ', 'Cover', 'Freight', 'Courier', 'Freezing Charge', 'Ice', 'Commission (Buyer Agent)', 'C&F Charges (Jeby)', 'Other Expense', 'Grand Total'],
+    ['Inv No.', 'Item', 'Inv Date', 'Inv No.', 'Carton', 'Kg', 'EIA Expense', 'Carton ', 'Cover', 'Freight', 'Courier', 'Freezing Charge', 'Ice', 'Commission (Buyer Agent)', 'C&F Charges (Jeby)', 'Container Loading Expense', 'Container Bata', 'Other Expense', 'Grand Total'],
     ...entries.map((e) => [
       e.serialNo || '',
       e.speciesHeadName,
@@ -451,6 +453,8 @@ export function exportExpenseAnalysisExcel(entries: PerformanceExpenseEntry[]): 
       e.ice,
       e.commissionBuyerAgent || 0,
       e.cnfChargesJeby || 0,
+      e.containerLoadingExpense || 0,
+      e.containerBata || 0,
       e.otherExpense,
       e.grandTotal,
     ]),
