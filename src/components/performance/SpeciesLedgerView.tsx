@@ -13,7 +13,6 @@ import {
   printPdfReport,
   resolvePurchaseSpeciesHead,
   resolveSpeciesHead,
-  stripFyNamespace,
 } from '../../utils/performanceHelpers';
 import { getSettledInvoiceShortfallBreakdown } from '../../utils/collectionAnalysis';
 import { doesSalesLineMatchSpeciesHead } from '../../utils/productMatching';
@@ -40,7 +39,6 @@ export const SpeciesLedgerView: React.FC = () => {
     speciesHeads,
     customers,
     purchases,
-    expenseTypes,
     inventoryItems,
     inventoryMappings,
     inventoryCalculation,
@@ -128,74 +126,6 @@ export const SpeciesLedgerView: React.FC = () => {
       return true;
     });
   }, [purchases, purchaseSpecies, species, speciesHeads, selectedHeadId, filters]);
-
-  // Classify purchase-side expense types (Ice, Transportation, Commission, Other)
-  const { purchaseExpenseBuckets, getPurchaseExpenseRow } = useMemo(() => {
-    const iceIds = new Set<string>();
-    const transportIds = new Set<string>();
-    const commissionIds = new Set<string>();
-
-    expenseTypes.forEach((et) => {
-      const n = et.name.toLowerCase();
-      const rawId = stripFyNamespace(et.id).toLowerCase();
-      if (n.includes('ice')) {
-        iceIds.add(et.id);
-        iceIds.add(rawId);
-      } else if (n.includes('transport') || n.includes('freight') || n.includes('carriage')) {
-        transportIds.add(et.id);
-        transportIds.add(rawId);
-      } else if (n.includes('commission') || n.includes('broker')) {
-        commissionIds.add(et.id);
-        commissionIds.add(rawId);
-      }
-    });
-
-    const getRow = (p: (typeof scopedPurchases)[number]) => {
-      let ice = 0;
-      let transportation = 0;
-      let commission = 0;
-      let other = 0;
-      const bd = p.expenseBreakdown || {};
-      const entries = Object.entries(bd);
-      if (entries.length === 0 && p.totalExpenses > 0) {
-        other += p.totalExpenses;
-      } else {
-        entries.forEach(([etId, amt]) => {
-          const val = Number(amt) || 0;
-          const rawEtId = stripFyNamespace(etId).toLowerCase();
-          if (iceIds.has(etId) || iceIds.has(rawEtId)) ice += val;
-          else if (transportIds.has(etId) || transportIds.has(rawEtId)) transportation += val;
-          else if (commissionIds.has(etId) || commissionIds.has(rawEtId)) commission += val;
-          else other += val;
-        });
-      }
-      return {
-        ice,
-        transportation,
-        commission,
-        other,
-        totalExp: ice + transportation + commission + other,
-      };
-    };
-
-    let ice = 0;
-    let transportation = 0;
-    let commission = 0;
-    let other = 0;
-
-    scopedPurchases.forEach((p) => {
-      const row = getRow(p);
-      ice += row.ice;
-      transportation += row.transportation;
-      commission += row.commission;
-      other += row.other;
-    });
-
-    return {
-      purchaseExpenseBuckets: { ice, transportation, commission, other },
-      getPurchaseExpenseRow: getRow,
-    };
-  }, [scopedPurchases, expenseTypes]);
 
   // Opening & Closing Stock from Inventory module (weighted average cost)
   const { openingStock, closingStock } = useMemo(() => {
@@ -438,6 +368,8 @@ export const SpeciesLedgerView: React.FC = () => {
     const drawbackTotal = scopedSales.reduce((s, r) => s + (r.drawbackReceived || 0), 0);
     const rodtepTotal = scopedSales.reduce((s, r) => s + (r.rodtepReceived || 0), 0);
     const purchaseTotal = scopedPurchases.reduce((s, p) => s + (p.grossPurchaseValue ?? p.purchaseValue ?? 0), 0);
+    const totalPurchaseSideExp = scopedPurchases.reduce((s, p) => s + (p.totalExpenses || 0), 0);
+    const landedPurchaseTotal = purchaseTotal + totalPurchaseSideExp;
 
     const eia = scopedExpenses.reduce((s, e) => s + e.eiaExpense, 0);
     const carton = scopedExpenses.reduce((s, e) => s + e.cartonExpense, 0);
@@ -452,11 +384,6 @@ export const SpeciesLedgerView: React.FC = () => {
     const containerBataInv = scopedExpenses.reduce((s, e) => s + (e.containerBata || 0), 0);
     const otherInv = scopedExpenses.reduce((s, e) => s + e.otherExpense, 0);
 
-    const totalPurchaseSideExp =
-      purchaseExpenseBuckets.ice +
-      purchaseExpenseBuckets.transportation +
-      purchaseExpenseBuckets.commission +
-      purchaseExpenseBuckets.other;
     const totalInvoiceExp =
       eia +
       carton +
@@ -477,8 +404,7 @@ export const SpeciesLedgerView: React.FC = () => {
       rodtepTotal +
       closingStock -
       openingStock -
-      purchaseTotal -
-      totalPurchaseSideExp -
+      landedPurchaseTotal -
       totalInvoiceExp;
 
     const rows: LedgerLine[] = [
@@ -490,11 +416,7 @@ export const SpeciesLedgerView: React.FC = () => {
       { id: 'closing', particulars: 'Closing Stock', amount: closingStock, drillType: 'closing_stock' },
       { id: 'opening', particulars: 'Opening Stock (Less)', amount: openingStock, isDeduction: true, drillType: 'opening_stock' },
       { id: 'less_div', particulars: 'Less:', amount: null, isDivider: true },
-      { id: 'purchase', particulars: 'Purchase', amount: purchaseTotal, isDeduction: true, drillType: 'purchase' },
-      { id: 'pur_ice', particulars: 'Ice (Purchase)', amount: purchaseExpenseBuckets.ice, isDeduction: true, drillType: 'purchase_exp' },
-      { id: 'pur_trans', particulars: 'Transportation (Purchase)', amount: purchaseExpenseBuckets.transportation, isDeduction: true, drillType: 'purchase_exp' },
-      { id: 'pur_comm', particulars: 'Commission (Purchase)', amount: purchaseExpenseBuckets.commission, isDeduction: true, drillType: 'purchase_exp' },
-      { id: 'pur_other', particulars: 'Other (Purchase)', amount: purchaseExpenseBuckets.other, isDeduction: true, drillType: 'purchase_exp' },
+      { id: 'purchase', particulars: 'Purchase (Landed Value)', amount: landedPurchaseTotal, isDeduction: true, drillType: 'purchase' },
       { id: 'eia', particulars: 'EIA Expense', amount: eia, isDeduction: true, drillType: 'invoice_exp', expenseField: 'eiaExpense' },
       { id: 'carton', particulars: 'Carton ', amount: carton, isDeduction: true, drillType: 'invoice_exp', expenseField: 'cartonExpense' },
       { id: 'cover', particulars: 'Cover', amount: cover, isDeduction: true, drillType: 'invoice_exp', expenseField: 'cover' },
@@ -522,10 +444,11 @@ export const SpeciesLedgerView: React.FC = () => {
       totalPurchaseSideExp,
       totalInvoiceExp,
       purchaseTotal,
+      landedPurchaseTotal,
       drawbackTotal,
       rodtepTotal,
     };
-  }, [salesModuleRows, scopedSales, scopedPurchases, scopedExpenses, purchaseExpenseBuckets, closingStock, openingStock]);
+  }, [salesModuleRows, scopedSales, scopedPurchases, scopedExpenses, closingStock, openingStock]);
 
   if (!permissions.canViewPerformanceLedger) {
     return (
@@ -542,7 +465,7 @@ export const SpeciesLedgerView: React.FC = () => {
   const maxBar = Math.max(
     ledgerData.salesTotal,
     Math.abs(ledgerData.profitLoss),
-    ledgerData.purchaseTotal,
+    ledgerData.landedPurchaseTotal,
     1
   );
 
@@ -551,7 +474,7 @@ export const SpeciesLedgerView: React.FC = () => {
     { label: '+ Drawback & RoTDEP', value: ledgerData.drawbackTotal + ledgerData.rodtepTotal, color: 'bg-sky-500' },
     { label: '+ Closing Stock', value: closingStock, color: 'bg-teal-500' },
     { label: '- Opening Stock', value: -openingStock, color: 'bg-amber-500' },
-    { label: '- Purchase & Pur. Exp', value: -(ledgerData.purchaseTotal + ledgerData.totalPurchaseSideExp), color: 'bg-rose-500' },
+    { label: '- Purchase (Landed Value)', value: -ledgerData.landedPurchaseTotal, color: 'bg-rose-500' },
     { label: '- Direct Invoice Exp', value: -ledgerData.totalInvoiceExp, color: 'bg-orange-500' },
     { label: 'Profit / (Loss)', value: ledgerData.profitLoss, color: ledgerData.profitLoss >= 0 ? 'bg-emerald-700' : 'bg-red-600' },
   ];
@@ -858,18 +781,13 @@ export const SpeciesLedgerView: React.FC = () => {
                       <th className="p-2 text-left">Date</th>
                       <th className="p-2 text-left">Species</th>
                       <th className="p-2 text-right">Kg</th>
-                      <th className="p-2 text-right">Purchase Value</th>
-                      <th className="p-2 text-right">Ice</th>
-                      <th className="p-2 text-right">Transport</th>
-                      <th className="p-2 text-right">Commission</th>
-                      <th className="p-2 text-right">Other Exp</th>
-                      <th className="p-2 text-right">Total Direct Cost</th>
+                      <th className="p-2 text-right">Landed Purchase Value</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y">
                     {scopedPurchases.map((p) => {
                       const purVal = p.grossPurchaseValue ?? p.purchaseValue ?? 0;
-                      const exp = getPurchaseExpenseRow(p);
+                      const landedVal = purVal + (p.totalExpenses || 0);
                       const resolved = resolvePurchaseSpeciesHead(p, purchaseSpecies, speciesHeads, species);
                       const spLabel = resolved.species?.name || resolved.headName;
                       return (
@@ -878,12 +796,7 @@ export const SpeciesLedgerView: React.FC = () => {
                           <td className="p-2">{formatDDMMYYYY(p.purchaseDate)}</td>
                           <td className="p-2">{spLabel}</td>
                           <td className="p-2 text-right">{p.weightKg.toFixed(2)}</td>
-                          <td className="p-2 text-right font-bold">{formatINR(purVal)}</td>
-                          <td className="p-2 text-right">{formatINR(exp.ice)}</td>
-                          <td className="p-2 text-right">{formatINR(exp.transportation)}</td>
-                          <td className="p-2 text-right">{formatINR(exp.commission)}</td>
-                          <td className="p-2 text-right">{formatINR(exp.other)}</td>
-                          <td className="p-2 text-right font-bold text-ink-900">{formatINR(purVal + exp.totalExp)}</td>
+                          <td className="p-2 text-right font-bold text-ink-900">{formatINR(landedVal)}</td>
                         </tr>
                       );
                     })}
@@ -894,13 +807,8 @@ export const SpeciesLedgerView: React.FC = () => {
                       <td className="p-2 text-right">
                         {scopedPurchases.reduce((s, p) => s + (p.weightKg || 0), 0).toFixed(2)}
                       </td>
-                      <td className="p-2 text-right">{formatINR(ledgerData.purchaseTotal)}</td>
-                      <td className="p-2 text-right">{formatINR(purchaseExpenseBuckets.ice)}</td>
-                      <td className="p-2 text-right">{formatINR(purchaseExpenseBuckets.transportation)}</td>
-                      <td className="p-2 text-right">{formatINR(purchaseExpenseBuckets.commission)}</td>
-                      <td className="p-2 text-right">{formatINR(purchaseExpenseBuckets.other)}</td>
                       <td className="p-2 text-right">
-                        {formatINR(ledgerData.purchaseTotal + ledgerData.totalPurchaseSideExp)}
+                        {formatINR(ledgerData.landedPurchaseTotal)}
                       </td>
                     </tr>
                   </tfoot>
