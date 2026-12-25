@@ -123,7 +123,7 @@ export function resolveSpeciesHead(
 /**
  * Strips Consolidated Financial Year prefixes (e.g. "fy2526__", "fy2627__") from record IDs.
  */
-function stripFyNamespace(id?: string): string {
+export function stripFyNamespace(id?: string): string {
   return (id || '').trim().replace(/^fy\d+__/i, '');
 }
 

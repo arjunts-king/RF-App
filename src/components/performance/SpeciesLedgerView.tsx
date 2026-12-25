@@ -11,7 +11,9 @@ import {
   formatDDMMYYYY,
   exportLedgerExcel,
   printPdfReport,
+  resolvePurchaseSpeciesHead,
   resolveSpeciesHead,
+  stripFyNamespace,
 } from '../../utils/performanceHelpers';
 import { getSettledInvoiceShortfallBreakdown } from '../../utils/collectionAnalysis';
 import { doesSalesLineMatchSpeciesHead } from '../../utils/productMatching';
@@ -114,14 +116,9 @@ export const SpeciesLedgerView: React.FC = () => {
 
   // Filtered purchases for the same species head & period (connected to Purchase Module Species Heads)
   const scopedPurchases = useMemo(() => {
-    const allSp = [...purchaseSpecies, ...species];
     return purchases.filter((p) => {
       if (p.isVoided) return false;
-      const rawKey = (p.speciesId || '').trim();
-      const headId =
-        speciesHeadLookup.get(rawKey) ||
-        speciesHeadLookup.get(rawKey.toLowerCase()) ||
-        resolveSpeciesHead(rawKey, p.remarks, allSp, speciesHeads).headId;
+      const { headId } = resolvePurchaseSpeciesHead(p, purchaseSpecies, speciesHeads, species);
       if (selectedHeadId !== 'ALL' && headId !== selectedHeadId) return false;
       if (filters.speciesHeadIds.length > 0 && !filters.speciesHeadIds.includes(headId)) return false;
       if (filters.dateFrom && p.purchaseDate < filters.dateFrom) return false;
@@ -130,27 +127,34 @@ export const SpeciesLedgerView: React.FC = () => {
       if (filters.month && !p.purchaseDate.startsWith(filters.month)) return false;
       return true;
     });
-  }, [purchases, purchaseSpecies, species, speciesHeads, speciesHeadLookup, selectedHeadId, filters]);
+  }, [purchases, purchaseSpecies, species, speciesHeads, selectedHeadId, filters]);
 
   // Classify purchase-side expense types (Ice, Transportation, Commission, Other)
-  const purchaseExpenseBuckets = useMemo(() => {
+  const { purchaseExpenseBuckets, getPurchaseExpenseRow } = useMemo(() => {
     const iceIds = new Set<string>();
     const transportIds = new Set<string>();
     const commissionIds = new Set<string>();
 
     expenseTypes.forEach((et) => {
       const n = et.name.toLowerCase();
-      if (n.includes('ice')) iceIds.add(et.id);
-      else if (n.includes('transport') || n.includes('freight') || n.includes('carriage')) transportIds.add(et.id);
-      else if (n.includes('commission') || n.includes('broker')) commissionIds.add(et.id);
+      const rawId = stripFyNamespace(et.id).toLowerCase();
+      if (n.includes('ice')) {
+        iceIds.add(et.id);
+        iceIds.add(rawId);
+      } else if (n.includes('transport') || n.includes('freight') || n.includes('carriage')) {
+        transportIds.add(et.id);
+        transportIds.add(rawId);
+      } else if (n.includes('commission') || n.includes('broker')) {
+        commissionIds.add(et.id);
+        commissionIds.add(rawId);
+      }
     });
 
-    let ice = 0;
-    let transportation = 0;
-    let commission = 0;
-    let other = 0;
-
-    scopedPurchases.forEach((p) => {
+    const getRow = (p: (typeof scopedPurchases)[number]) => {
+      let ice = 0;
+      let transportation = 0;
+      let commission = 0;
+      let other = 0;
       const bd = p.expenseBreakdown || {};
       const entries = Object.entries(bd);
       if (entries.length === 0 && p.totalExpenses > 0) {
@@ -158,15 +162,39 @@ export const SpeciesLedgerView: React.FC = () => {
       } else {
         entries.forEach(([etId, amt]) => {
           const val = Number(amt) || 0;
-          if (iceIds.has(etId)) ice += val;
-          else if (transportIds.has(etId)) transportation += val;
-          else if (commissionIds.has(etId)) commission += val;
+          const rawEtId = stripFyNamespace(etId).toLowerCase();
+          if (iceIds.has(etId) || iceIds.has(rawEtId)) ice += val;
+          else if (transportIds.has(etId) || transportIds.has(rawEtId)) transportation += val;
+          else if (commissionIds.has(etId) || commissionIds.has(rawEtId)) commission += val;
           else other += val;
         });
       }
+      return {
+        ice,
+        transportation,
+        commission,
+        other,
+        totalExp: ice + transportation + commission + other,
+      };
+    };
+
+    let ice = 0;
+    let transportation = 0;
+    let commission = 0;
+    let other = 0;
+
+    scopedPurchases.forEach((p) => {
+      const row = getRow(p);
+      ice += row.ice;
+      transportation += row.transportation;
+      commission += row.commission;
+      other += row.other;
     });
 
-    return { ice, transportation, commission, other };
+    return {
+      purchaseExpenseBuckets: { ice, transportation, commission, other },
+      getPurchaseExpenseRow: getRow,
+    };
   }, [scopedPurchases, expenseTypes]);
 
   // Opening & Closing Stock from Inventory module (weighted average cost)
@@ -828,22 +856,54 @@ export const SpeciesLedgerView: React.FC = () => {
                     <tr className="bg-gray-50 border-b text-ink-700">
                       <th className="p-2 text-left">Purchase ID</th>
                       <th className="p-2 text-left">Date</th>
+                      <th className="p-2 text-left">Species</th>
                       <th className="p-2 text-right">Kg</th>
                       <th className="p-2 text-right">Purchase Value</th>
-                      <th className="p-2 text-right">Expenses</th>
+                      <th className="p-2 text-right">Ice</th>
+                      <th className="p-2 text-right">Transport</th>
+                      <th className="p-2 text-right">Commission</th>
+                      <th className="p-2 text-right">Other Exp</th>
+                      <th className="p-2 text-right">Total Direct Cost</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y">
-                    {scopedPurchases.map((p) => (
-                      <tr key={p.id}>
-                        <td className="p-2 font-mono font-bold text-rose-800">{p.purchaseId}</td>
-                        <td className="p-2">{formatDDMMYYYY(p.purchaseDate)}</td>
-                        <td className="p-2 text-right">{p.weightKg.toFixed(2)}</td>
-                        <td className="p-2 text-right font-bold">{formatINR(p.grossPurchaseValue ?? p.purchaseValue)}</td>
-                        <td className="p-2 text-right">{formatINR(p.totalExpenses)}</td>
-                      </tr>
-                    ))}
+                    {scopedPurchases.map((p) => {
+                      const purVal = p.grossPurchaseValue ?? p.purchaseValue ?? 0;
+                      const exp = getPurchaseExpenseRow(p);
+                      const resolved = resolvePurchaseSpeciesHead(p, purchaseSpecies, speciesHeads, species);
+                      const spLabel = resolved.species?.name || resolved.headName;
+                      return (
+                        <tr key={p.id}>
+                          <td className="p-2 font-mono font-bold text-rose-800">{p.purchaseId}</td>
+                          <td className="p-2">{formatDDMMYYYY(p.purchaseDate)}</td>
+                          <td className="p-2">{spLabel}</td>
+                          <td className="p-2 text-right">{p.weightKg.toFixed(2)}</td>
+                          <td className="p-2 text-right font-bold">{formatINR(purVal)}</td>
+                          <td className="p-2 text-right">{formatINR(exp.ice)}</td>
+                          <td className="p-2 text-right">{formatINR(exp.transportation)}</td>
+                          <td className="p-2 text-right">{formatINR(exp.commission)}</td>
+                          <td className="p-2 text-right">{formatINR(exp.other)}</td>
+                          <td className="p-2 text-right font-bold text-ink-900">{formatINR(purVal + exp.totalExp)}</td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
+                  <tfoot>
+                    <tr className="bg-gray-50 border-t-2 font-bold text-ink-900">
+                      <td className="p-2" colSpan={3}>Total ({scopedPurchases.length} lots)</td>
+                      <td className="p-2 text-right">
+                        {scopedPurchases.reduce((s, p) => s + (p.weightKg || 0), 0).toFixed(2)}
+                      </td>
+                      <td className="p-2 text-right">{formatINR(ledgerData.purchaseTotal)}</td>
+                      <td className="p-2 text-right">{formatINR(purchaseExpenseBuckets.ice)}</td>
+                      <td className="p-2 text-right">{formatINR(purchaseExpenseBuckets.transportation)}</td>
+                      <td className="p-2 text-right">{formatINR(purchaseExpenseBuckets.commission)}</td>
+                      <td className="p-2 text-right">{formatINR(purchaseExpenseBuckets.other)}</td>
+                      <td className="p-2 text-right">
+                        {formatINR(ledgerData.purchaseTotal + ledgerData.totalPurchaseSideExp)}
+                      </td>
+                    </tr>
+                  </tfoot>
                 </table>
               )}
 

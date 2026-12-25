@@ -12,6 +12,7 @@ import {
   applySharedFiltersToSales,
   getScopedSalesEntryMetrics,
   getScopedExpenseEntryAmount,
+  resolvePurchaseSpeciesHead,
   formatINR,
 } from '../../utils/performanceHelpers';
 import {
@@ -55,29 +56,18 @@ export const PerformanceDashboard: React.FC<PerformanceDashboardProps> = ({ onNa
     [performanceExpenses, filters]
   );
 
-  const speciesHeadLookup = useMemo(() => {
-    const map = new Map<string, string>();
-    [...species, ...purchaseSpecies].forEach((sp) => {
-      if (sp.speciesHeadId) {
-        map.set(sp.id, sp.speciesHeadId);
-        if (sp.name) map.set(sp.name.toLowerCase(), sp.speciesHeadId);
-      }
-    });
-    return map;
-  }, [species, purchaseSpecies]);
-
   const filteredPurchases = useMemo(() => {
     return purchases.filter((p) => {
       if (p.isVoided) return false;
-      const headId = speciesHeadLookup.get(p.speciesId) || speciesHeadLookup.get((p.speciesId || '').toLowerCase()) || '__unmapped__';
+      const { headId } = resolvePurchaseSpeciesHead(p, purchaseSpecies, speciesHeads, species);
       if (filters.speciesHeadIds.length > 0 && !filters.speciesHeadIds.includes(headId)) return false;
       if (filters.dateFrom && p.purchaseDate < filters.dateFrom) return false;
       if (filters.dateTo && p.purchaseDate > filters.dateTo) return false;
-      if (filters.financialYear && p.financialYear !== filters.financialYear) return false;
+      if (filters.financialYear && p.financialYear && p.financialYear !== filters.financialYear) return false;
       if (filters.month && !p.purchaseDate.startsWith(filters.month)) return false;
       return true;
     });
-  }, [purchases, speciesHeadLookup, filters]);
+  }, [purchases, purchaseSpecies, speciesHeads, species, filters]);
 
   const kpis = useMemo(() => {
     const totalSalesINR = filteredSales.reduce(
@@ -88,10 +78,15 @@ export const PerformanceDashboard: React.FC<PerformanceDashboardProps> = ({ onNa
       (s, e) => s + getScopedExpenseEntryAmount(e, filters.speciesHeadIds),
       0
     );
-    const totalPurchaseCost = filteredPurchases.reduce(
-      (s, p) => s + (p.grossPurchaseValue ?? p.purchaseValue ?? 0) + (p.totalExpenses || 0),
+    const totalPurchaseValue = filteredPurchases.reduce(
+      (s, p) => s + (p.grossPurchaseValue ?? p.purchaseValue ?? 0),
       0
     );
+    const totalPurchaseExpenses = filteredPurchases.reduce(
+      (s, p) => s + (p.totalExpenses || 0),
+      0
+    );
+    const totalPurchaseCost = totalPurchaseValue + totalPurchaseExpenses;
     const drawbackReceived = filteredSales.reduce(
       (s, r) => s + getScopedSalesEntryMetrics(r, filters.speciesHeadIds).drawbackReceived,
       0
@@ -118,6 +113,8 @@ export const PerformanceDashboard: React.FC<PerformanceDashboardProps> = ({ onNa
     return {
       totalSalesINR,
       totalExpenses,
+      totalPurchaseValue,
+      totalPurchaseExpenses,
       totalPurchaseCost,
       drawbackReceived,
       drawbackPending,
@@ -274,7 +271,7 @@ export const PerformanceDashboard: React.FC<PerformanceDashboardProps> = ({ onNa
           label="Purchase Cost (incl. Pur. Exp)"
           value={formatINR(kpis.totalPurchaseCost)}
           icon={Package}
-          caption={`${filteredPurchases.length} purchase lots`}
+          caption={`Pur: ${formatINR(kpis.totalPurchaseValue)} + Exp: ${formatINR(kpis.totalPurchaseExpenses)} (${filteredPurchases.length} lots)`}
         />
         {permissions.canViewPerformanceLedger ? (
           <BentoCard

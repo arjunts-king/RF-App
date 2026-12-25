@@ -3,7 +3,7 @@ import { useData } from '../../context/DataContext';
 import { usePerformance } from '../../context/PerformanceContext';
 import { useAuth } from '../../context/AuthContext';
 import { PageHeader } from '../common/PageHeader';
-import { formatINR, formatDDMMYYYY, resolveSpeciesHead } from '../../utils/performanceHelpers';
+import { formatINR, formatDDMMYYYY, resolvePurchaseSpeciesHead, resolveSpeciesHead } from '../../utils/performanceHelpers';
 import { CheckCircle2, XCircle, RefreshCw, AlertTriangle } from 'lucide-react';
 
 export const ExceptionReportView: React.FC = () => {
@@ -46,14 +46,6 @@ export const ExceptionReportView: React.FC = () => {
     return performanceExpenses.filter((e) => !e.isDeleted && (!activeInvIds.has(e.invoiceId) || e.isVoided));
   }, [performanceExpenses, salesInvoices]);
 
-  const speciesHeadLookup = useMemo(() => {
-    const map = new Map<string, string>();
-    [...species, ...purchaseSpecies].forEach((sp) => {
-      if (sp.speciesHeadId) map.set(sp.id, sp.speciesHeadId);
-    });
-    return map;
-  }, [species, purchaseSpecies]);
-
   const lossMakingInvoices = useMemo(() => {
     const expMap = new Map(
       performanceExpenses.filter((e) => !e.isDeleted && !e.isVoided).map((e) => [`${e.invoiceId}__${e.speciesHeadId}`, e.grandTotal])
@@ -81,7 +73,7 @@ export const ExceptionReportView: React.FC = () => {
       .filter((p) => !p.isVoided)
       .reduce((s, p) => s + (p.grossPurchaseValue ?? p.purchaseValue ?? 0), 0);
     const mappedPurchaseCost = purchases
-      .filter((p) => !p.isVoided && speciesHeadLookup.has(p.speciesId))
+      .filter((p) => !p.isVoided && resolvePurchaseSpeciesHead(p, purchaseSpecies, speciesHeads, species).headId !== '__unmapped__')
       .reduce((s, p) => s + (p.grossPurchaseValue ?? p.purchaseValue ?? 0), 0);
 
     return {
@@ -95,7 +87,7 @@ export const ExceptionReportView: React.FC = () => {
       purchaseModuleCost,
       mappedPurchaseCost,
     };
-  }, [salesInvoices, performanceSales, purchases, speciesHeadLookup]);
+  }, [salesInvoices, performanceSales, purchases, purchaseSpecies, speciesHeads, species]);
 
   // Drawback & RoTDEP Ageing
   const ageingRows = useMemo(() => {
