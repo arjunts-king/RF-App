@@ -78,12 +78,14 @@ export const TransactionHeadLedgerView: React.FC = () => {
     [bankAccounts, bankTransactions, headsMap, filters]
   );
 
-  const title =
+  const baseTitle =
     filterMode === 'head'
       ? headsMap.get(selectedHeadId)?.name || 'Selected Head'
       : filterMode === 'group'
       ? `Group: ${selectedGroup}`
       : 'All Transaction Heads';
+  const selectedBankAccount = bankAccountFilter !== 'ALL' ? accountsMap.get(bankAccountFilter) : undefined;
+  const title = selectedBankAccount ? `${baseTitle} - ${selectedBankAccount.name}` : baseTitle;
   const periodLabel = dateFrom || dateTo ? `${dateFrom || 'Start'} to ${dateTo || 'Present'}` : fyFilter !== 'ALL' ? fyFilter : 'All Periods';
 
   return (

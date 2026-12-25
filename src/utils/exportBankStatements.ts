@@ -227,7 +227,7 @@ export function printTransactionHeadLedgerPDF(
     .join('');
 
   const html = `
-    <div style="margin-bottom: 12px; font-size: 13px;"><strong>${title}</strong> · Period: ${periodLabel}</div>
+    <div style="margin-bottom: 12px; font-size: 12px; color: #64748b;">Period: ${periodLabel}</div>
     <table>
       <thead>
         <tr class="total-top-row">
@@ -244,7 +244,7 @@ export function printTransactionHeadLedgerPDF(
       </tbody>
     </table>`;
 
-  openPrintWindow('Transaction Head Ledger', html, business);
+  openPrintWindow(title, html, business);
 }
 
 export function exportTransactionRegisterExcel(
