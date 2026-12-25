@@ -395,6 +395,8 @@ export const ExpenseAnalysisView: React.FC = () => {
                 <th className="px-2 py-2.5 text-right whitespace-nowrap">Ice</th>
                 <th className="px-2 py-2.5 text-right whitespace-nowrap">Commission (Buyer Agent)</th>
                 <th className="px-2 py-2.5 text-right whitespace-nowrap">C&amp;F Charges (Jeby)</th>
+                <th className="px-2 py-2.5 text-right whitespace-nowrap">Container Loading Expense</th>
+                <th className="px-2 py-2.5 text-right whitespace-nowrap">Container Bata</th>
                 <th className="px-2 py-2.5 text-right whitespace-nowrap border-r border-gray-200">Other Expense</th>
                 <th className="px-2.5 py-2.5 text-right whitespace-nowrap">Grand Total</th>
                 <th className="px-2 py-2.5 text-center whitespace-nowrap">Actions</th>
@@ -403,7 +405,7 @@ export const ExpenseAnalysisView: React.FC = () => {
             <tbody className="divide-y divide-gray-100 bg-white">
               {paginatedEntries.length === 0 ? (
                 <tr>
-                  <td colSpan={18} className="px-4 py-10 text-center text-ink-500">
+                  <td colSpan={20} className="px-4 py-10 text-center text-ink-500">
                     No invoice rows match the active filters.
                   </td>
                 </tr>
