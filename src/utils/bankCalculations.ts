@@ -50,37 +50,81 @@ export function deriveFinancialYear(dateStr: string): string {
   return `FY ${startYear}-${endYearShort}`;
 }
 
+export function getTransactionHeadSplits(t: Pick<BankTransaction, 'type' | 'amount' | 'headId' | 'secondaryHeadId' | 'secondaryHeadAmount'>): {
+  primAmt: number;
+  secAmt: number;
+} {
+  const cleanAmt = Number((Number(t.amount) || 0).toFixed(2));
+  if (t.type === 'Transfer' || !t.secondaryHeadId || t.secondaryHeadId === t.headId) {
+    return { primAmt: cleanAmt, secAmt: 0 };
+  }
+  const rawSec = Number(t.secondaryHeadAmount) || 0;
+  const secAmt = Number(Math.min(cleanAmt, Math.max(0, rawSec)).toFixed(2));
+  const primAmt = Number((cleanAmt - secAmt).toFixed(2));
+  return { primAmt, secAmt };
+}
+
+export function formatTransactionHeadDisplay(
+  t: Pick<BankTransaction, 'headId' | 'headName' | 'secondaryHeadId' | 'secondaryHeadName'>,
+  headsMap: Map<string, TransactionHead>
+): string {
+  const primary = (t.headId ? headsMap.get(t.headId)?.name : undefined) || t.headName || '';
+  const secondary =
+    t.secondaryHeadId && t.secondaryHeadId !== t.headId
+      ? (headsMap.get(t.secondaryHeadId)?.name || t.secondaryHeadName || '')
+      : '';
+  return [primary, secondary].filter(Boolean).join(' / ');
+}
+
 export function buildDoubleEntryLines(
   transactionId: string,
   type: BankTransactionType,
   bankAccountId: string,
   headId: string | undefined,
   toAccountId: string | undefined,
-  amount: number
+  amount: number,
+  secondaryHeadId?: string,
+  secondaryHeadAmount?: number
 ): BankLedgerEntry[] {
   const cleanAmt = Number((Number(amount) || 0).toFixed(2));
+  const hasSecondary = type !== 'Transfer' && Boolean(secondaryHeadId) && secondaryHeadId !== headId;
+  const secAmt = hasSecondary ? Number(Math.min(cleanAmt, Math.max(0, Number(secondaryHeadAmount) || 0)).toFixed(2)) : 0;
+  const primAmt = Number((cleanAmt - secAmt).toFixed(2));
+
   if (type === 'Payment') {
-    return [
-      {
+    const entries: BankLedgerEntry[] = [];
+    if (primAmt > 0 || !hasSecondary || secAmt === 0) {
+      entries.push({
         id: `${transactionId}-dr`,
         transactionId,
         side: 'Debit',
         entityType: 'TransactionHead',
         refId: headId || '',
-        amount: cleanAmt,
-      },
-      {
-        id: `${transactionId}-cr`,
+        amount: primAmt,
+      });
+    }
+    if (hasSecondary && secAmt > 0 && secondaryHeadId) {
+      entries.push({
+        id: `${transactionId}-dr2`,
         transactionId,
-        side: 'Credit',
-        entityType: 'BankAccount',
-        refId: bankAccountId,
-        amount: cleanAmt,
-      },
-    ];
+        side: 'Debit',
+        entityType: 'TransactionHead',
+        refId: secondaryHeadId,
+        amount: secAmt,
+      });
+    }
+    entries.push({
+      id: `${transactionId}-cr`,
+      transactionId,
+      side: 'Credit',
+      entityType: 'BankAccount',
+      refId: bankAccountId,
+      amount: cleanAmt,
+    });
+    return entries;
   }
   if (type === 'Receipt') {
-    return [
+    const entries: BankLedgerEntry[] = [
       {
         id: `${transactionId}-dr`,
         transactionId,
@@ -89,15 +133,28 @@ export function buildDoubleEntryLines(
         refId: bankAccountId,
         amount: cleanAmt,
       },
-      {
+    ];
+    if (primAmt > 0 || !hasSecondary || secAmt === 0) {
+      entries.push({
         id: `${transactionId}-cr`,
         transactionId,
         side: 'Credit',
         entityType: 'TransactionHead',
         refId: headId || '',
-        amount: cleanAmt,
-      },
-    ];
+        amount: primAmt,
+      });
+    }
+    if (hasSecondary && secAmt > 0 && secondaryHeadId) {
+      entries.push({
+        id: `${transactionId}-cr2`,
+        transactionId,
+        side: 'Credit',
+        entityType: 'TransactionHead',
+        refId: secondaryHeadId,
+        amount: secAmt,
+      });
+    }
+    return entries;
   }
   // Transfer: Debit receiving account (toAccountId), Credit paying account (bankAccountId)
   return [
@@ -237,7 +294,7 @@ export function generateBankAccountLedger(
     if (filters.drCrFilter === 'Cr' && moneyIn <= 0) continue;
 
     const head = t.headId ? headsMap.get(t.headId) : undefined;
-    let headName = head?.name || t.headName || '';
+    let headName = formatTransactionHeadDisplay(t, headsMap);
     let headGroup: string | undefined = head?.group;
     if (t.type === 'Transfer') {
       const otherAccId = t.bankAccountId === account.id ? t.toAccountId : t.bankAccountId;
@@ -293,10 +350,14 @@ export function generateTransactionHeadLedger(
     .filter((t) => {
       if (t.type === 'Transfer') return false; // Transfers have no head
       if (!matchesTransactionFilters(t, filters)) return false;
-      if (options.headId && t.headId !== options.headId) return false;
+      const hasSecondary = Boolean(t.secondaryHeadId && t.secondaryHeadId !== t.headId);
+      if (options.headId) {
+        return t.headId === options.headId || (hasSecondary && t.secondaryHeadId === options.headId);
+      }
       if (options.group) {
-        const h = t.headId ? headsMap.get(t.headId) : undefined;
-        if (!h || h.group !== options.group) return false;
+        const h1 = t.headId ? headsMap.get(t.headId) : undefined;
+        const h2 = hasSecondary && t.secondaryHeadId ? headsMap.get(t.secondaryHeadId) : undefined;
+        return (h1 && h1.group === options.group) || (h2 && h2.group === options.group);
       }
       return true;
     })
@@ -313,52 +374,84 @@ export function generateTransactionHeadLedger(
   for (const t of matchingTxns) {
     const acc = t.bankAccountId ? accountsMap.get(t.bankAccountId) : undefined;
     const bankAccountName = acc ? acc.name : t.bankAccountId || '';
-    const h = t.headId ? headsMap.get(t.headId) : undefined;
-    const headName = h ? h.name : t.headName || '';
-    const paymentAmount = t.type === 'Payment' ? Number(t.amount) : 0;
-    const receiptAmount = t.type === 'Receipt' ? Number(t.amount) : 0;
-    const netAmount = Number((receiptAmount - paymentAmount).toFixed(2));
+    const { primAmt, secAmt } = getTransactionHeadSplits(t);
+    const hasSecondary = Boolean(t.secondaryHeadId && t.secondaryHeadId !== t.headId);
 
-    totalPayments = Number((totalPayments + paymentAmount).toFixed(2));
-    totalReceipts = Number((totalReceipts + receiptAmount).toFixed(2));
-    runningTotal = Number((runningTotal + netAmount).toFixed(2));
+    const legs: { headId?: string; headName: string; amount: number }[] = [];
+    const h1 = t.headId ? headsMap.get(t.headId) : undefined;
+    const h1Name = h1 ? h1.name : t.headName || '';
+    const h2 = hasSecondary && t.secondaryHeadId ? headsMap.get(t.secondaryHeadId) : undefined;
+    const h2Name = h2 ? h2.name : t.secondaryHeadName || '';
 
-    rows.push({
-      transaction: t,
-      date: t.date,
-      headName,
-      bankAccountId: t.bankAccountId,
-      bankAccountName,
-      reference: t.reference || t.transactionNo,
-      partyDisplay: t.partyName || '',
-      narration: t.narration,
-      paymentAmount,
-      receiptAmount,
-      netAmount,
-      runningTotal,
-    });
+    if (options.headId) {
+      if (t.headId === options.headId) {
+        legs.push({ headId: t.headId, headName: h1Name, amount: primAmt });
+      }
+      if (hasSecondary && t.secondaryHeadId === options.headId) {
+        legs.push({ headId: t.secondaryHeadId, headName: h2Name, amount: secAmt });
+      }
+    } else if (options.group) {
+      if (h1 && h1.group === options.group && (primAmt > 0 || !hasSecondary || secAmt === 0)) {
+        legs.push({ headId: t.headId, headName: h1Name, amount: primAmt });
+      }
+      if (hasSecondary && h2 && h2.group === options.group && secAmt > 0) {
+        legs.push({ headId: t.secondaryHeadId, headName: h2Name, amount: secAmt });
+      }
+    } else {
+      if (primAmt > 0 || !hasSecondary || secAmt === 0) {
+        legs.push({ headId: t.headId, headName: h1Name, amount: primAmt });
+      }
+      if (hasSecondary && secAmt > 0) {
+        legs.push({ headId: t.secondaryHeadId, headName: h2Name, amount: secAmt });
+      }
+    }
 
-    const monthKey = t.date.slice(0, 7);
-    const mCur = monthMap.get(monthKey) || { payments: 0, receipts: 0, net: 0, count: 0 };
-    mCur.payments = Number((mCur.payments + paymentAmount).toFixed(2));
-    mCur.receipts = Number((mCur.receipts + receiptAmount).toFixed(2));
-    mCur.net = Number((mCur.net + netAmount).toFixed(2));
-    mCur.count += 1;
-    monthMap.set(monthKey, mCur);
+    for (const leg of legs) {
+      const paymentAmount = t.type === 'Payment' ? Number(leg.amount) : 0;
+      const receiptAmount = t.type === 'Receipt' ? Number(leg.amount) : 0;
+      const netAmount = Number((receiptAmount - paymentAmount).toFixed(2));
 
-    const aCur = accSubMap.get(t.bankAccountId) || {
-      bankAccountId: t.bankAccountId,
-      bankAccountName,
-      payments: 0,
-      receipts: 0,
-      net: 0,
-      count: 0,
-    };
-    aCur.payments = Number((aCur.payments + paymentAmount).toFixed(2));
-    aCur.receipts = Number((aCur.receipts + receiptAmount).toFixed(2));
-    aCur.net = Number((aCur.net + netAmount).toFixed(2));
-    aCur.count += 1;
-    accSubMap.set(t.bankAccountId, aCur);
+      totalPayments = Number((totalPayments + paymentAmount).toFixed(2));
+      totalReceipts = Number((totalReceipts + receiptAmount).toFixed(2));
+      runningTotal = Number((runningTotal + netAmount).toFixed(2));
+
+      rows.push({
+        transaction: t,
+        date: t.date,
+        headName: leg.headName,
+        bankAccountId: t.bankAccountId,
+        bankAccountName,
+        reference: t.reference || t.transactionNo,
+        partyDisplay: t.partyName || '',
+        narration: t.narration,
+        paymentAmount,
+        receiptAmount,
+        netAmount,
+        runningTotal,
+      });
+
+      const monthKey = t.date.slice(0, 7);
+      const mCur = monthMap.get(monthKey) || { payments: 0, receipts: 0, net: 0, count: 0 };
+      mCur.payments = Number((mCur.payments + paymentAmount).toFixed(2));
+      mCur.receipts = Number((mCur.receipts + receiptAmount).toFixed(2));
+      mCur.net = Number((mCur.net + netAmount).toFixed(2));
+      mCur.count += 1;
+      monthMap.set(monthKey, mCur);
+
+      const aCur = accSubMap.get(t.bankAccountId) || {
+        bankAccountId: t.bankAccountId,
+        bankAccountName,
+        payments: 0,
+        receipts: 0,
+        net: 0,
+        count: 0,
+      };
+      aCur.payments = Number((aCur.payments + paymentAmount).toFixed(2));
+      aCur.receipts = Number((aCur.receipts + receiptAmount).toFixed(2));
+      aCur.net = Number((aCur.net + netAmount).toFixed(2));
+      aCur.count += 1;
+      accSubMap.set(t.bankAccountId, aCur);
+    }
   }
 
   return {
@@ -449,19 +542,26 @@ export function computeCashFlowSummary(
   for (const t of transactions) {
     if (!matchesTransactionFilters(t, filters)) continue;
     if (t.type === 'Transfer') continue;
-    const head = t.headId ? headsMap.get(t.headId) : undefined;
-    const group = head?.group || 'Uncategorized';
-    const cur = groupMap.get(group) || { inflow: 0, outflow: 0, net: 0, count: 0 };
-    if (t.type === 'Receipt') {
-      cur.inflow = Number((cur.inflow + t.amount).toFixed(2));
-      totalInflow = Number((totalInflow + t.amount).toFixed(2));
-    } else if (t.type === 'Payment') {
-      cur.outflow = Number((cur.outflow + t.amount).toFixed(2));
-      totalOutflow = Number((totalOutflow + t.amount).toFixed(2));
+    const { primAmt, secAmt } = getTransactionHeadSplits(t);
+    const legs: { headId?: string; amt: number }[] = [];
+    if (primAmt > 0 || secAmt === 0) legs.push({ headId: t.headId, amt: primAmt });
+    if (secAmt > 0 && t.secondaryHeadId) legs.push({ headId: t.secondaryHeadId, amt: secAmt });
+
+    for (const leg of legs) {
+      const head = leg.headId ? headsMap.get(leg.headId) : undefined;
+      const group = head?.group || 'Uncategorized';
+      const cur = groupMap.get(group) || { inflow: 0, outflow: 0, net: 0, count: 0 };
+      if (t.type === 'Receipt') {
+        cur.inflow = Number((cur.inflow + leg.amt).toFixed(2));
+        totalInflow = Number((totalInflow + leg.amt).toFixed(2));
+      } else if (t.type === 'Payment') {
+        cur.outflow = Number((cur.outflow + leg.amt).toFixed(2));
+        totalOutflow = Number((totalOutflow + leg.amt).toFixed(2));
+      }
+      cur.net = Number((cur.inflow - cur.outflow).toFixed(2));
+      cur.count += 1;
+      groupMap.set(group, cur);
     }
-    cur.net = Number((cur.inflow - cur.outflow).toFixed(2));
-    cur.count += 1;
-    groupMap.set(group, cur);
   }
 
   const accountsMap = new Map(accounts.map((a) => [a.id, a]));
@@ -715,7 +815,9 @@ export function runBankRebuildVerification(
       t.bankAccountId,
       t.headId,
       t.toAccountId,
-      t.amount
+      t.amount,
+      t.secondaryHeadId,
+      t.secondaryHeadAmount
     );
     const drSum = expectedEntries.filter((e) => e.side === 'Debit').reduce((s, e) => s + e.amount, 0);
     const crSum = expectedEntries.filter((e) => e.side === 'Credit').reduce((s, e) => s + e.amount, 0);
@@ -805,7 +907,6 @@ export function generateAccountWiseLedger(
     }
 
     const bankAcc = t.bankAccountId ? accountsMap.get(t.bankAccountId) : undefined;
-    const head = t.headId ? headsMap.get(t.headId) : undefined;
     totalDebit = Number((totalDebit + debitAmount).toFixed(2));
     totalCredit = Number((totalCredit + creditAmount).toFixed(2));
     const prevRunning = rows.length > 0 ? rows[rows.length - 1].runningBalance : openingBalance;
@@ -815,7 +916,7 @@ export function generateAccountWiseLedger(
       transaction: t,
       date: t.date,
       bankAccountName: bankAcc ? bankAcc.name : t.bankAccountId || '',
-      headName: head ? head.name : t.headName || '',
+      headName: formatTransactionHeadDisplay(t, headsMap),
       reference: t.reference || t.transactionNo,
       narration: t.narration,
       debitAmount,

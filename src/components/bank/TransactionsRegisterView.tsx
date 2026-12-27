@@ -5,6 +5,7 @@ import { BankPaymentMode, BankTransaction, BankTransactionType } from '../../typ
 import { TransactionEntryModal } from './TransactionEntryModal';
 import { TransactionVoucherModal } from './TransactionVoucherModal';
 import { exportTransactionRegisterExcel } from '../../utils/exportBankStatements';
+import { formatTransactionHeadDisplay } from '../../utils/bankCalculations';
 import {
   Receipt,
   PlusCircle,
@@ -57,12 +58,12 @@ export const TransactionsRegisterView: React.FC<{ onNavigateTab?: (tab: BankNavT
         if (dateTo && t.date > dateTo) return false;
         if (typeFilter !== 'ALL' && t.type !== typeFilter) return false;
         if (accountFilter !== 'ALL' && t.bankAccountId !== accountFilter && t.toAccountId !== accountFilter) return false;
-        if (headFilter !== 'ALL' && t.headId !== headFilter) return false;
+        if (headFilter !== 'ALL' && t.headId !== headFilter && t.secondaryHeadId !== headFilter) return false;
         if (modeFilter !== 'ALL' && t.paymentMode !== modeFilter) return false;
         if (statusFilter !== 'ALL' && t.status !== statusFilter) return false;
         if (q) {
           const accName = accountsMap.get(t.bankAccountId)?.name.toLowerCase() || '';
-          const headName = (t.headId ? headsMap.get(t.headId)?.name.toLowerCase() : '') || '';
+          const headName = formatTransactionHeadDisplay(t, headsMap).toLowerCase();
           const hit =
             t.transactionNo.toLowerCase().includes(q) ||
             (t.reference || '').toLowerCase().includes(q) ||
@@ -325,7 +326,7 @@ export const TransactionsRegisterView: React.FC<{ onNavigateTab?: (tab: BankNavT
                 filtered.map((t) => {
                   const acc = accountsMap.get(t.bankAccountId);
                   const toAcc = t.toAccountId ? accountsMap.get(t.toAccountId) : undefined;
-                  const head = t.headId ? headsMap.get(t.headId) : undefined;
+                  const headDisplay = formatTransactionHeadDisplay(t, headsMap);
                   const isVoid = t.status === 'Void';
                   const isSelected = selectedIds.includes(t.id);
                   return (
@@ -377,7 +378,7 @@ export const TransactionsRegisterView: React.FC<{ onNavigateTab?: (tab: BankNavT
                       </td>
                       <td className="py-2.5 px-3 font-semibold text-slate-700">{acc?.name || t.bankAccountId}</td>
                       <td className="py-2.5 px-3 text-slate-700">
-                        {t.type === 'Transfer' ? `→ ${toAcc?.name || t.toAccountId}` : head?.name || '—'}
+                        {t.type === 'Transfer' ? `→ ${toAcc?.name || t.toAccountId}` : headDisplay || '—'}
                       </td>
                       <td className="py-2.5 px-3 text-slate-600">
                         <span className="font-semibold">{t.paymentMode}</span>

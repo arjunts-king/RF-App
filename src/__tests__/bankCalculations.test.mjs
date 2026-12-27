@@ -279,3 +279,52 @@ test('drCrFilter filters strictly Dr or Cr transactions in Bank Account Ledger a
   assert.equal(cashHead.rows.length, 1);
   assert.equal(cashHead.rows[0].bankAccountId, 'acc-cash');
 });
+
+test('Dual head accounts split across two heads without duplicating bank transaction or totals', () => {
+  const dualTxn = {
+    id: 't-dual',
+    transactionNo: 'TXN-00099',
+    date: '2026-04-12',
+    financialYear: 'FY 2026-27',
+    type: 'Payment',
+    bankAccountId: accounts[0].id,
+    headId: 'head-salaries-wages',
+    secondaryHeadId: 'head-supplier-payments',
+    secondaryHeadAmount: 3000,
+    amount: 10000,
+    paymentMode: 'NEFT',
+    narration: 'Combined payment across two heads',
+    sourceTag: 'manual',
+    isAutoPosted: false,
+    reconciled: false,
+    status: 'Active',
+    ledgerEntries: buildDoubleEntryLines('t-dual', 'Payment', accounts[0].id, 'head-salaries-wages', undefined, 10000, 'head-supplier-payments', 3000),
+    createdBy: 'owner@test.com',
+    createdAt: '2026-04-12T10:00:00Z',
+  };
+
+  // Double-entry balances: 7000 + 3000 = 10000
+  const drSum = dualTxn.ledgerEntries.filter((e) => e.side === 'Debit').reduce((s, e) => s + e.amount, 0);
+  const crSum = dualTxn.ledgerEntries.filter((e) => e.side === 'Credit').reduce((s, e) => s + e.amount, 0);
+  assert.equal(drSum, 10000);
+  assert.equal(crSum, 10000);
+
+  // Bank Account Ledger shows 1 row only (no duplication)
+  const bankLedger = generateBankAccountLedger(accounts[0], [dualTxn], headsMap, accountsMap);
+  assert.equal(bankLedger.rows.length, 1);
+  assert.equal(bankLedger.totalOut, 10000);
+  assert.equal(bankLedger.rows[0].headName, 'Salaries and wages / Supplier payments');
+
+  // Head Ledgers show exact split amounts
+  const h1 = generateTransactionHeadLedger({ headId: 'head-salaries-wages' }, [dualTxn], accountsMap, headsMap);
+  assert.equal(h1.totalPayments, 7000);
+  const h2 = generateTransactionHeadLedger({ headId: 'head-supplier-payments' }, [dualTxn], accountsMap, headsMap);
+  assert.equal(h2.totalPayments, 3000);
+
+  // Reconciliation between Bank & Head sums to 0 variance
+  const recon = verifyBankVsHeadReconciliation(accounts, [dualTxn], headsMap);
+  assert.equal(recon.bankOut, 10000);
+  assert.equal(recon.headPayments, 10000);
+  assert.equal(recon.variance, 0);
+  assert.equal(recon.isReconciled, true);
+});

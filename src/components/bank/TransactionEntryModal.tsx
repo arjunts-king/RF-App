@@ -44,6 +44,8 @@ export const TransactionEntryModal: React.FC<TransactionEntryModalProps> = ({
   const [bankAccountId, setBankAccountId] = useState('');
   const [toAccountId, setToAccountId] = useState('');
   const [headId, setHeadId] = useState('');
+  const [secondaryHeadId, setSecondaryHeadId] = useState('');
+  const [secondaryHeadAmount, setSecondaryHeadAmount] = useState('');
   const [amount, setAmount] = useState('');
   const [paymentMode, setPaymentMode] = useState<BankPaymentMode>('NEFT');
   const [reference, setReference] = useState('');
@@ -68,6 +70,12 @@ export const TransactionEntryModal: React.FC<TransactionEntryModalProps> = ({
       setBankAccountId(editingTransaction.bankAccountId);
       setToAccountId(editingTransaction.toAccountId || '');
       setHeadId(editingTransaction.headId || '');
+      setSecondaryHeadId(editingTransaction.secondaryHeadId || '');
+      setSecondaryHeadAmount(
+        editingTransaction.secondaryHeadId && editingTransaction.secondaryHeadAmount !== undefined
+          ? String(editingTransaction.secondaryHeadAmount)
+          : ''
+      );
       setAmount(String(editingTransaction.amount));
       setPaymentMode(editingTransaction.paymentMode);
       setReference(editingTransaction.reference || '');
@@ -87,6 +95,8 @@ export const TransactionEntryModal: React.FC<TransactionEntryModalProps> = ({
       setBankAccountId(activeAccounts[0]?.id || '');
       setToAccountId(activeAccounts[1]?.id || '');
       setHeadId('');
+      setSecondaryHeadId('');
+      setSecondaryHeadAmount('');
       setAmount('');
       setPaymentMode('NEFT');
       setReference('');
@@ -199,8 +209,16 @@ export const TransactionEntryModal: React.FC<TransactionEntryModalProps> = ({
       return;
     }
 
+    const hasSecondary = type !== 'Transfer' && Boolean(secondaryHeadId) && secondaryHeadId !== headId;
+    const parsedSecAmt = hasSecondary ? Math.max(0, parseFloat(secondaryHeadAmount) || 0) : 0;
+    if (hasSecondary && parsedSecAmt > numAmount) {
+      setError('Second head amount cannot exceed the total transaction amount.');
+      return;
+    }
+
     const selectedLedgerAcc = ledgerAccounts.find((a) => a.id === ledgerAccountId);
     const resolvedPartyName = selectedLedgerAcc?.name || partyName.trim() || undefined;
+    const secondaryHeadObj = hasSecondary ? filteredHeads.find((h) => h.id === secondaryHeadId) : undefined;
 
     const payload = {
       date,
@@ -208,6 +226,9 @@ export const TransactionEntryModal: React.FC<TransactionEntryModalProps> = ({
       bankAccountId,
       toAccountId: type === 'Transfer' ? toAccountId : undefined,
       headId: type === 'Transfer' ? undefined : headId || undefined,
+      secondaryHeadId: hasSecondary ? secondaryHeadId : undefined,
+      secondaryHeadName: secondaryHeadObj?.name,
+      secondaryHeadAmount: hasSecondary ? Number(parsedSecAmt.toFixed(2)) : undefined,
       amount: numAmount,
       paymentMode,
       reference: reference.trim() || undefined,
@@ -365,7 +386,13 @@ export const TransactionEntryModal: React.FC<TransactionEntryModalProps> = ({
               </label>
               <select
                 value={headId}
-                onChange={(e) => setHeadId(e.target.value)}
+                onChange={(e) => {
+                  setHeadId(e.target.value);
+                  if (e.target.value === secondaryHeadId) {
+                    setSecondaryHeadId('');
+                    setSecondaryHeadAmount('');
+                  }
+                }}
                 className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white"
               >
                 <option value="">
@@ -377,6 +404,81 @@ export const TransactionEntryModal: React.FC<TransactionEntryModalProps> = ({
                   </option>
                 ))}
               </select>
+
+              {filteredHeads.length > 1 && headId && (
+                <div className="mt-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                      2nd Head Account (Optional — No Duplication)
+                    </label>
+                    <select
+                      value={secondaryHeadId}
+                      onChange={(e) => {
+                        const nextSec = e.target.value;
+                        setSecondaryHeadId(nextSec);
+                        if (!nextSec) {
+                          setSecondaryHeadAmount('');
+                        } else if (!secondaryHeadAmount && numAmount > 0) {
+                          setSecondaryHeadAmount(String(Number((numAmount / 2).toFixed(2))));
+                        }
+                      }}
+                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
+                    >
+                      <option value="">None (Single Head)</option>
+                      {filteredHeads
+                        .filter((h) => h.id !== headId)
+                        .map((h) => (
+                          <option key={h.id} value={h.id}>
+                            {h.name} [{h.group}]
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                  {secondaryHeadId && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
+                          Primary Head (₹)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          max={numAmount || undefined}
+                          value={
+                            numAmount > 0
+                              ? String(Number(Math.max(0, numAmount - (parseFloat(secondaryHeadAmount) || 0)).toFixed(2)))
+                              : '0'
+                          }
+                          onChange={(e) => {
+                            const pAmt = Math.min(numAmount, Math.max(0, parseFloat(e.target.value) || 0));
+                            setSecondaryHeadAmount(String(Number((numAmount - pAmt).toFixed(2))));
+                          }}
+                          className="w-full px-2 py-1 text-xs rounded-lg border border-slate-200 bg-white font-semibold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
+                          2nd Head (₹)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          max={numAmount || undefined}
+                          value={secondaryHeadAmount}
+                          onChange={(e) => setSecondaryHeadAmount(e.target.value)}
+                          placeholder="0.00"
+                          className="w-full px-2 py-1 text-xs rounded-lg border border-slate-200 bg-white font-semibold"
+                        />
+                      </div>
+                      <p className="col-span-2 text-[10px] text-slate-500">
+                        Recorded once in Bank Ledger (₹{numAmount.toLocaleString('en-IN')}); split across both heads without duplicating.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 

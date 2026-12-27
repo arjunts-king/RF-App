@@ -4,6 +4,7 @@ import { BankTransaction } from '../../types';
 import { useBank } from '../../context/BankContext';
 import { useAuth } from '../../context/AuthContext';
 import { printTransactionVoucherPDF } from '../../utils/exportBankStatements';
+import { getTransactionHeadSplits } from '../../utils/bankCalculations';
 import {
   Printer,
   CheckCircle2,
@@ -48,6 +49,11 @@ export const TransactionVoucherModal: React.FC<TransactionVoucherModalProps> = (
   const acc = accountsMap.get(transaction.bankAccountId);
   const toAcc = transaction.toAccountId ? accountsMap.get(transaction.toAccountId) : undefined;
   const head = transaction.headId ? headsMap.get(transaction.headId) : undefined;
+  const secondaryHead =
+    transaction.secondaryHeadId && transaction.secondaryHeadId !== transaction.headId
+      ? headsMap.get(transaction.secondaryHeadId)
+      : undefined;
+  const { primAmt, secAmt } = getTransactionHeadSplits(transaction);
 
   const txnAudits = bankAuditLogs.filter(
     (a) => a.entityId === transaction.id || a.entityRef === transaction.transactionNo
@@ -148,16 +154,35 @@ export const TransactionVoucherModal: React.FC<TransactionVoucherModalProps> = (
 
           <div className="p-3 rounded-xl bg-white border border-slate-200">
             <div className="text-[11px] font-bold uppercase text-slate-400">
-              {transaction.type === 'Transfer' ? 'To Account' : 'Transaction Head'}
+              {transaction.type === 'Transfer'
+                ? 'To Account'
+                : secondaryHead
+                ? 'Transaction Heads (Split)'
+                : 'Transaction Head'}
             </div>
             <div className="font-bold text-slate-800 mt-0.5">
-              {transaction.type === 'Transfer'
-                ? toAcc
-                  ? `${toAcc.name} (${toAcc.code})`
-                  : '—'
-                : head
-                ? `${head.name} (${head.group})`
-                : '—'}
+              {transaction.type === 'Transfer' ? (
+                toAcc ? `${toAcc.name} (${toAcc.code})` : '—'
+              ) : secondaryHead ? (
+                <div className="space-y-0.5">
+                  <div>
+                    {head ? `${head.name} (${head.group})` : transaction.headName || '—'}
+                    <span className="ml-1.5 text-xs font-semibold text-slate-500">
+                      (₹{primAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })})
+                    </span>
+                  </div>
+                  <div>
+                    {`${secondaryHead.name} (${secondaryHead.group})`}
+                    <span className="ml-1.5 text-xs font-semibold text-slate-500">
+                      (₹{secAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })})
+                    </span>
+                  </div>
+                </div>
+              ) : head ? (
+                `${head.name} (${head.group})`
+              ) : (
+                '—'
+              )}
             </div>
           </div>
 

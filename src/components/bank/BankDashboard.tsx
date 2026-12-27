@@ -3,7 +3,7 @@ import { useBank } from '../../context/BankContext';
 import { useAuth } from '../../context/AuthContext';
 import { BentoCard } from '../common/BentoCard';
 import { BarChartVisual, DonutChartVisual, TrendLineVisual, ComparisonBarVisual } from '../common/charts';
-import { computeAccountBalance, generateBankAccountLedger, maskAccountNumber } from '../../utils/bankCalculations';
+import { computeAccountBalance, generateBankAccountLedger, getTransactionHeadSplits, maskAccountNumber } from '../../utils/bankCalculations';
 import { formatCroreINR } from '../../utils/calculations';
 import {
   Landmark,
@@ -121,7 +121,13 @@ export const BankDashboard: React.FC<BankDashboardProps> = ({ onNavigateTab }) =
     const map = new Map<string, number>();
     for (const t of activeTxns) {
       if (t.type !== 'Payment' || !t.headId) continue;
-      map.set(t.headId, (map.get(t.headId) || 0) + t.amount);
+      const { primAmt, secAmt } = getTransactionHeadSplits(t);
+      if (primAmt > 0 || secAmt === 0) {
+        map.set(t.headId, (map.get(t.headId) || 0) + primAmt);
+      }
+      if (secAmt > 0 && t.secondaryHeadId) {
+        map.set(t.secondaryHeadId, (map.get(t.secondaryHeadId) || 0) + secAmt);
+      }
     }
     return Array.from(map.entries())
       .map(([headId, amt]) => ({
@@ -138,8 +144,15 @@ export const BankDashboard: React.FC<BankDashboardProps> = ({ onNavigateTab }) =
     const map = new Map<string, number>();
     for (const t of activeTxns) {
       if (t.type !== 'Payment' || !t.headId) continue;
-      const grp = headsMap.get(t.headId)?.group || 'Other Expenses';
-      map.set(grp, (map.get(grp) || 0) + t.amount);
+      const { primAmt, secAmt } = getTransactionHeadSplits(t);
+      if (primAmt > 0 || secAmt === 0) {
+        const grp = headsMap.get(t.headId)?.group || 'Other Expenses';
+        map.set(grp, (map.get(grp) || 0) + primAmt);
+      }
+      if (secAmt > 0 && t.secondaryHeadId) {
+        const grp2 = headsMap.get(t.secondaryHeadId)?.group || 'Other Expenses';
+        map.set(grp2, (map.get(grp2) || 0) + secAmt);
+      }
     }
     return Array.from(map.entries())
       .map(([label, value]) => ({

@@ -190,7 +190,9 @@ const LEGACY_STARTER_HEAD_IDS = new Set([
   );
   const [transactionHeads, setTransactionHeads] = useState<TransactionHead[]>(() => {
     const saved = readLS<TransactionHead[]>(keys.heads, []);
-    const usedIds = new Set(bankTransactions.map((t) => t.headId).filter(Boolean));
+    const usedIds = new Set(
+      bankTransactions.flatMap((t) => [t.headId, t.secondaryHeadId]).filter(Boolean)
+    );
     return saved.filter((h) => !LEGACY_STARTER_HEAD_IDS.has(h.id) || usedIds.has(h.id));
   });
   const [ledgerAccounts, setLedgerAccounts] = useState<LedgerAccount[]>(() =>
@@ -225,7 +227,9 @@ const LEGACY_STARTER_HEAD_IDS = new Set([
 
       const lsHeads = readLS<TransactionHead[] | null>(keys.heads, null);
       const idbHeads = lsHeads ?? (await idbGet<TransactionHead[]>(keys.heads));
-      const usedHeadIds = new Set(cleanTxns.map((t) => t.headId).filter(Boolean));
+      const usedHeadIds = new Set(
+        cleanTxns.flatMap((t) => [t.headId, t.secondaryHeadId]).filter(Boolean)
+      );
       if (active) {
         setTransactionHeads((idbHeads ?? []).filter((h) => !LEGACY_STARTER_HEAD_IDS.has(h.id) || usedHeadIds.has(h.id)));
       }
@@ -561,7 +565,7 @@ const LEGACY_STARTER_HEAD_IDS = new Set([
     const head = transactionHeads.find((h) => h.id === id);
     if (!head) return { success: false, action: 'blocked', message: 'Head not found.' };
 
-    const hasTxns = bankTransactions.some((t) => t.headId === id);
+    const hasTxns = bankTransactions.some((t) => t.headId === id || t.secondaryHeadId === id);
     if (head.isSystem || hasTxns || !permissions.canDeleteBankTransactions) {
       setTransactionHeads((prev) => prev.map((h) => (h.id === id ? { ...h, active: false } : h)));
       appendBankAudit({
@@ -701,18 +705,32 @@ const LEGACY_STARTER_HEAD_IDS = new Set([
 
     const id = `btxn-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const transactionNo = getNextTxnNo(bankTransactions);
+    const cleanSecHead =
+      data.type === 'Transfer' || !data.secondaryHeadId || data.secondaryHeadId === data.headId
+        ? undefined
+        : data.secondaryHeadId;
+    const cleanSecAmt =
+      cleanSecHead !== undefined
+        ? Number(Math.min(data.amount, Math.max(0, Number(data.secondaryHeadAmount) || 0)).toFixed(2))
+        : undefined;
+
     const ledgerEntries = buildDoubleEntryLines(
       id,
       data.type,
       data.bankAccountId,
       data.type === 'Transfer' ? undefined : data.headId,
       data.type === 'Transfer' ? data.toAccountId : undefined,
-      data.amount
+      data.amount,
+      cleanSecHead,
+      cleanSecAmt
     );
 
     const newTxn: BankTransaction = {
       ...data,
       headId: data.type === 'Transfer' ? undefined : data.headId,
+      secondaryHeadId: cleanSecHead,
+      secondaryHeadName: cleanSecHead ? data.secondaryHeadName : undefined,
+      secondaryHeadAmount: cleanSecAmt,
       toAccountId: data.type === 'Transfer' ? data.toAccountId : undefined,
       id,
       transactionNo,
@@ -761,6 +779,20 @@ const LEGACY_STARTER_HEAD_IDS = new Set([
     const nextTo = nextType === 'Transfer' ? updates.toAccountId ?? existing.toAccountId : undefined;
     const nextHead = nextType === 'Transfer' ? undefined : updates.headId ?? existing.headId;
     const nextAmt = updates.amount !== undefined ? Number(updates.amount) : existing.amount;
+    const rawSecHead =
+      nextType === 'Transfer'
+        ? undefined
+        : updates.secondaryHeadId !== undefined
+        ? updates.secondaryHeadId
+        : existing.secondaryHeadId;
+    const nextSecHead = rawSecHead && rawSecHead !== nextHead ? rawSecHead : undefined;
+    const rawSecAmt =
+      updates.secondaryHeadAmount !== undefined
+        ? updates.secondaryHeadAmount
+        : existing.secondaryHeadAmount;
+    const nextSecAmt = nextSecHead
+      ? Number(Math.min(nextAmt, Math.max(0, Number(rawSecAmt) || 0)).toFixed(2))
+      : undefined;
 
     if (nextAmt <= 0) return { success: false, message: 'Amount must be greater than zero.' };
 
@@ -771,9 +803,21 @@ const LEGACY_STARTER_HEAD_IDS = new Set([
       bankAccountId: nextAcc,
       toAccountId: nextTo,
       headId: nextHead,
+      secondaryHeadId: nextSecHead,
+      secondaryHeadName: nextSecHead ? (updates.secondaryHeadName ?? existing.secondaryHeadName) : undefined,
+      secondaryHeadAmount: nextSecAmt,
       amount: nextAmt,
       financialYear: deriveFinancialYear(targetDate),
-      ledgerEntries: buildDoubleEntryLines(id, nextType, nextAcc, nextHead, nextTo, nextAmt),
+      ledgerEntries: buildDoubleEntryLines(
+        id,
+        nextType,
+        nextAcc,
+        nextHead,
+        nextTo,
+        nextAmt,
+        nextSecHead,
+        nextSecAmt
+      ),
       updatedBy: currentUser.email,
       updatedAt: new Date().toISOString(),
     };

@@ -1051,6 +1051,9 @@ export interface BankTransaction {
   toAccountId?: string; // For Transfer: To Account
   headId?: string; // Required for Payment & Receipt; undefined for Transfer
   headName?: string; // Fallback display name if imported before head master existed
+  secondaryHeadId?: string; // Optional 2nd Transaction Head Account (split/dual-connected without duplicating txn)
+  secondaryHeadName?: string; // Fallback display name for 2nd head
+  secondaryHeadAmount?: number; // Amount allocated to 2nd head (0..amount); primary gets (amount - secondaryHeadAmount)
   amount: number; // Strictly > 0
   paymentMode: BankPaymentMode;
   reference?: string; // UTR, cheque no, or voucher no
