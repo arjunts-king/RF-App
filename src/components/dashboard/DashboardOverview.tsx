@@ -134,13 +134,16 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
     };
   };
 
-  // For Vannamei and Vannamei HL purchases, use yield quantity as total weight in the Purchase Dashboard
-  const getPurchaseDashboardWeightKg = (p: (typeof purchases)[0]): number => {
+  const isVannameiPurchase = (p: (typeof purchases)[0]): boolean => {
     const sp = findSpecies(p.speciesId);
     const rawInfo = getRawPurchaseSpeciesName(p.speciesId, p);
     const nameStr = `${p.speciesId || ''} ${sp?.name || ''} ${sp?.rawSpeciesName || ''} ${rawInfo.label || ''}`.toLowerCase();
-    const isVannamei = nameStr.includes('vannamei') || nameStr.includes('vanamei');
-    if (isVannamei) {
+    return nameStr.includes('vannamei') || nameStr.includes('vanamei');
+  };
+
+  // For Vannamei and Vannamei HL purchases, use yield quantity as total weight in the Purchase Dashboard
+  const getPurchaseDashboardWeightKg = (p: (typeof purchases)[0]): number => {
+    if (isVannameiPurchase(p)) {
       return Number(p.yieldWeightKg) || 0;
     }
     return Number(p.weightKg) || 0;
@@ -399,6 +402,11 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
   // Memoized KPI Calculations
   const kpis = useMemo(() => {
     const totalWeight = filteredPurchases.reduce((s, p) => s + getPurchaseDashboardWeightKg(p), 0);
+    const vannameiLots = filteredPurchases.filter(isVannameiPurchase);
+    const vannameiYieldKg = vannameiLots.reduce((s, p) => s + (Number(p.yieldWeightKg) || 0), 0);
+    const vannameiPurchasedKg = vannameiLots.reduce((s, p) => s + (Number(p.weightKg) || 0), 0);
+    const hasVannamei = vannameiLots.length > 0;
+    const isOnlyVannamei = hasVannamei && vannameiLots.length === filteredPurchases.length;
     const totalPurchaseValue = filteredPurchases.reduce((s, p) => s + p.purchaseValue, 0);
     const totalPeelingExpenses = filteredPeelingExpenses.reduce((s, pe) => s + (pe.amount || 0), 0);
     const totalCost = filteredPurchases.reduce((s, p) => s + p.totalCost, 0) + totalPeelingExpenses;
@@ -412,6 +420,10 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
 
     return {
       totalWeight,
+      vannameiYieldKg,
+      vannameiPurchasedKg,
+      hasVannamei,
+      isOnlyVannamei,
       totalPurchaseValue,
       totalCost,
       totalExpenses,
@@ -425,6 +437,10 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
 
   const {
     totalWeight,
+    vannameiYieldKg,
+    vannameiPurchasedKg,
+    hasVannamei,
+    isOnlyVannamei,
     totalPurchaseValue,
     totalCost,
     totalExpenses,
@@ -912,10 +928,23 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                       </span>
                     )}
                   </div>
-                  <p className="text-[11px] text-ink-500 leading-snug line-clamp-1" title="Weighed landings across all centres">
-                    {totalBoxes > 0
-                      ? `Weighed landings across all centres • ${totalBoxes.toLocaleString('en-IN')} boxes`
-                      : 'Weighed landings across all centres'}
+                  <p className="text-[11px] text-ink-500 leading-snug line-clamp-2" title="Weighed landings across all centres">
+                    {hasVannamei ? (
+                      <>
+                        <span className="font-semibold text-emerald-700">
+                          {isOnlyVannamei ? 'Total Yield' : 'Vannamei Yield'}: {formatKg(vannameiYieldKg)}
+                        </span>
+                        {' • '}
+                        <span className="font-semibold text-blue-700">
+                          Purchased Qty: {formatKg(vannameiPurchasedKg)}
+                        </span>
+                        {totalBoxes > 0 ? ` • ${totalBoxes.toLocaleString('en-IN')} boxes` : ''}
+                      </>
+                    ) : totalBoxes > 0 ? (
+                      `Weighed landings across all centres • ${totalBoxes.toLocaleString('en-IN')} boxes`
+                    ) : (
+                      'Weighed landings across all centres'
+                    )}
                   </p>
                 </div>
               </div>
@@ -1240,10 +1269,23 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                       </span>
                     )}
                   </div>
-                  <p className="text-[11px] text-ink-500 leading-snug line-clamp-1" title="Weighed landings across all centres">
-                    {totalBoxes > 0
-                      ? `Weighed landings across all centres • ${totalBoxes.toLocaleString('en-IN')} boxes`
-                      : 'Weighed landings across all centres'}
+                  <p className="text-[11px] text-ink-500 leading-snug line-clamp-2" title="Weighed landings across all centres">
+                    {hasVannamei ? (
+                      <>
+                        <span className="font-semibold text-emerald-700">
+                          {isOnlyVannamei ? 'Total Yield' : 'Vannamei Yield'}: {formatKg(vannameiYieldKg)}
+                        </span>
+                        {' • '}
+                        <span className="font-semibold text-blue-700">
+                          Purchased Qty: {formatKg(vannameiPurchasedKg)}
+                        </span>
+                        {totalBoxes > 0 ? ` • ${totalBoxes.toLocaleString('en-IN')} boxes` : ''}
+                      </>
+                    ) : totalBoxes > 0 ? (
+                      `Weighed landings across all centres • ${totalBoxes.toLocaleString('en-IN')} boxes`
+                    ) : (
+                      'Weighed landings across all centres'
+                    )}
                   </p>
                 </div>
               </div>
@@ -1586,7 +1628,11 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                   <p className="text-xs text-ink-500 mt-0.5 truncate flex items-center gap-1.5 flex-wrap">
                     <span>{spName}</span>
                     <span>·</span>
-                    <span className="font-semibold text-ink-700">{formatKg(getPurchaseDashboardWeightKg(p))}</span>
+                    <span className="font-semibold text-ink-700">
+                      {isVannameiPurchase(p)
+                        ? `Yield: ${formatKg(p.yieldWeightKg || 0)} (Pur: ${formatKg(p.weightKg)})`
+                        : formatKg(getPurchaseDashboardWeightKg(p))}
+                    </span>
                     {p.boxesCount > 0 && (
                       <>
                         <span>·</span>
