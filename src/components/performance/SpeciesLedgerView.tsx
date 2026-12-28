@@ -251,12 +251,17 @@ export const SpeciesLedgerView: React.FC = () => {
           if (resolved.headName) headNames.push(resolved.headName);
         }
 
-        const ratio =
+        const valueRatio =
+          fullUsd > 0
+            ? Math.min(1, Math.max(0, matchedUsd / fullUsd))
+            : fullWeight > 0
+            ? Math.min(1, Math.max(0, matchedWeight / fullWeight))
+            : 1;
+
+        const qtyRatio =
           fullWeight > 0
             ? Math.min(1, Math.max(0, matchedWeight / fullWeight))
-            : fullUsd > 0
-            ? Math.min(1, Math.max(0, matchedUsd / fullUsd))
-            : 1;
+            : valueRatio;
 
         const breakdown = getSettledInvoiceShortfallBreakdown(inv);
         const rawRealizedUSD =
@@ -284,8 +289,8 @@ export const SpeciesLedgerView: React.FC = () => {
           }
         }
 
-        const realizedUSD = Number((invRealizedUSD * ratio).toFixed(2));
-        const unrealizedUSD = Number((invUnrealizedUSD * ratio).toFixed(2));
+        const realizedUSD = Number((invRealizedUSD * valueRatio).toFixed(2));
+        const unrealizedUSD = Number((invUnrealizedUSD * valueRatio).toFixed(2));
         const totalUSD = Number((realizedUSD + unrealizedUSD).toFixed(2));
 
         const invRealizedINR =
@@ -295,7 +300,7 @@ export const SpeciesLedgerView: React.FC = () => {
             ? invRealizedUSD * invExRate
             : 0;
 
-        const realizedINR = Number((invRealizedINR * ratio).toFixed(2));
+        const realizedINR = Number((invRealizedINR * valueRatio).toFixed(2));
         const unrealizedINR = Number((unrealizedUSD * invExRate).toFixed(2));
         const totalINR = Number((realizedINR + unrealizedINR).toFixed(2));
 
@@ -305,7 +310,7 @@ export const SpeciesLedgerView: React.FC = () => {
           invoiceDate: inv.invoiceDate,
           speciesHeadName: headNames.join(' / ') || 'Export Seafood',
           weightKg: matchedWeight,
-          ratio,
+          ratio: qtyRatio,
           realizedUSD,
           unrealizedUSD,
           totalUSD,
