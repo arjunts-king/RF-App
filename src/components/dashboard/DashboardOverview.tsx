@@ -40,7 +40,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
   const [selectedSpeciesHeadIds, setSelectedSpeciesHeadIds] = useState<string[]>([]);
   const [selectedSpeciesIds, setSelectedSpeciesIds] = useState<string[]>([]);
   const [selectedLocationIds, setSelectedLocationIds] = useState<string[]>([]);
-  const [dateFilter, setDateFilter] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [kpiViewMode, setKpiViewMode] = useState<'carousel' | 'grid'>('carousel');
 
   const speciesMap = useMemo(() => new Map(purchaseSpecies.map((sp) => [sp.id, sp])), [purchaseSpecies]);
@@ -353,22 +354,22 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
         if (!matchesLoc) return false;
       }
 
-      // Date / Month Filter
-      if (dateFilter) {
-        if (p.purchaseDate !== dateFilter && !p.purchaseDate.startsWith(dateFilter)) return false;
-      }
+      // Date Range Filter (From / To)
+      if (dateFrom && p.purchaseDate < dateFrom) return false;
+      if (dateTo && p.purchaseDate > dateTo) return false;
 
       return true;
     });
-  }, [purchases, selectedSupplierIds, selectedSpeciesHeadIds, selectedSpeciesIds, selectedLocationIds, dateFilter, findSpecies, speciesOptions, suppliers, locations, speciesHeads]);
+  }, [purchases, selectedSupplierIds, selectedSpeciesHeadIds, selectedSpeciesIds, selectedLocationIds, dateFrom, dateTo, findSpecies, speciesOptions, suppliers, locations, speciesHeads]);
 
   // Filtered Peeling Expenses (species-level, excluded if filtering by specific supplier or harbour location)
   const filteredPeelingExpenses = useMemo(() => {
     if (selectedSupplierIds.length > 0 || selectedLocationIds.length > 0) return [];
     return (peelingExpenses || []).filter((pe) => {
       if (pe.isVoided) return false;
-      if (dateFilter && pe.date) {
-        if (pe.date !== dateFilter && !pe.date.startsWith(dateFilter)) return false;
+      if (pe.date) {
+        if (dateFrom && pe.date < dateFrom) return false;
+        if (dateTo && pe.date > dateTo) return false;
       }
       if (selectedSpeciesHeadIds.length > 0) {
         const spObj = findSpecies(pe.speciesId);
@@ -393,7 +394,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
       }
       return true;
     });
-  }, [peelingExpenses, selectedSupplierIds, selectedLocationIds, selectedSpeciesHeadIds, selectedSpeciesIds, dateFilter, findSpecies, speciesHeads]);
+  }, [peelingExpenses, selectedSupplierIds, selectedLocationIds, selectedSpeciesHeadIds, selectedSpeciesIds, dateFrom, dateTo, findSpecies, speciesHeads]);
 
   // Memoized KPI Calculations
   const kpis = useMemo(() => {
@@ -577,16 +578,18 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
   // Active filter tags for display inside chart cards
   const activeFilterTags = useMemo(() => {
     const tags: { label: string; value: string; color?: 'rose' | 'blue' | 'emerald' | 'amber' | 'purple' | 'gray' }[] = [];
-    if (dateFilter) tags.push({ label: 'Date', value: dateFilter, color: 'gray' });
+    if (dateFrom) tags.push({ label: 'From', value: dateFrom, color: 'gray' });
+    if (dateTo) tags.push({ label: 'To', value: dateTo, color: 'gray' });
     if (selectedSupplierIds.length > 0) tags.push({ label: 'Suppliers', value: `${selectedSupplierIds.length} active`, color: 'rose' });
     if (selectedSpeciesHeadIds.length > 0) tags.push({ label: 'Species Heads', value: `${selectedSpeciesHeadIds.length} active`, color: 'rose' });
     if (selectedSpeciesIds.length > 0) tags.push({ label: 'Species', value: `${selectedSpeciesIds.length} active`, color: 'blue' });
     if (selectedLocationIds.length > 0) tags.push({ label: 'Harbours', value: `${selectedLocationIds.length} active`, color: 'emerald' });
     return tags;
-  }, [dateFilter, selectedSupplierIds, selectedSpeciesHeadIds, selectedSpeciesIds, selectedLocationIds]);
+  }, [dateFrom, dateTo, selectedSupplierIds, selectedSpeciesHeadIds, selectedSpeciesIds, selectedLocationIds]);
 
   const hasActiveFilters = Boolean(
-    dateFilter ||
+    dateFrom ||
+    dateTo ||
     selectedSupplierIds.length > 0 ||
     selectedSpeciesHeadIds.length > 0 ||
     selectedSpeciesIds.length > 0 ||
@@ -594,7 +597,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
   );
 
   const clearAllFilters = () => {
-    setDateFilter('');
+    setDateFrom('');
+    setDateTo('');
     setSelectedSupplierIds([]);
     setSelectedSpeciesHeadIds([]);
     setSelectedSpeciesIds([]);
@@ -649,18 +653,34 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5">
-              <input
-                type="date"
-                value={dateFilter}
-                onChange={(e) => setDateFilter(e.target.value)}
-                className="px-3 py-1.5 bg-gray-50 border border-gray-200 rounded-xl font-medium outline-none focus:border-rose-600 transition text-xs"
-                title="Filter by Purchase Date"
-              />
-              {dateFilter && (
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <div className="flex items-center gap-1">
+                <span className="text-[11px] font-semibold text-ink-500">From:</span>
+                <input
+                  type="date"
+                  value={dateFrom}
+                  onChange={(e) => setDateFrom(e.target.value)}
+                  className="px-2.5 py-1.5 bg-gray-50 border border-gray-200 rounded-xl font-medium outline-none focus:border-rose-600 transition text-xs"
+                  title="Filter From Purchase Date"
+                />
+              </div>
+              <div className="flex items-center gap-1">
+                <span className="text-[11px] font-semibold text-ink-500">To:</span>
+                <input
+                  type="date"
+                  value={dateTo}
+                  onChange={(e) => setDateTo(e.target.value)}
+                  className="px-2.5 py-1.5 bg-gray-50 border border-gray-200 rounded-xl font-medium outline-none focus:border-rose-600 transition text-xs"
+                  title="Filter To Purchase Date"
+                />
+              </div>
+              {(dateFrom || dateTo) && (
                 <button
                   type="button"
-                  onClick={() => setDateFilter('')}
+                  onClick={() => {
+                    setDateFrom('');
+                    setDateTo('');
+                  }}
                   className="px-2.5 py-1.5 text-xs font-semibold rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-ink-700 transition"
                   title="View all dates"
                 >
@@ -726,10 +746,18 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
           <div className="pt-2 border-t border-gray-100 flex items-center gap-2 flex-wrap">
             <span className="text-[11px] font-semibold text-ink-500">Active filters:</span>
 
-            {dateFilter && (
+            {dateFrom && (
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-gray-100 text-ink-800 border border-gray-200">
-                <span>Date: {dateFilter}</span>
-                <button onClick={() => setDateFilter('')} className="hover:text-rose-700">
+                <span>From: {dateFrom}</span>
+                <button onClick={() => setDateFrom('')} className="hover:text-rose-700">
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            )}
+            {dateTo && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-gray-100 text-ink-800 border border-gray-200">
+                <span>To: {dateTo}</span>
+                <button onClick={() => setDateTo('')} className="hover:text-rose-700">
                   <X className="w-3 h-3" />
                 </button>
               </span>
