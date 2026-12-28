@@ -90,25 +90,38 @@ export const SpeciesLedgerView: React.FC = () => {
     return map;
   }, [inventoryMappings, speciesHeadLookup]);
 
-  // Filtered sales & expense rows scoped to selectedHeadId + shared filters (apportioning multi-head invoices by headBreakdown)
+  // Filtered sales & expense rows scoped to selectedHeadId + shared filters (apportioning multi-head invoices by quantity)
   const scopedSales = useMemo(() => {
+    const activeHeadIds =
+      selectedHeadId !== 'ALL'
+        ? [selectedHeadId]
+        : filters.speciesHeadIds;
     const base = applySharedFiltersToSales(performanceSales, filters);
-    if (selectedHeadId === 'ALL') return base;
+    if (activeHeadIds.length === 0) return base;
     return base
       .map((s) => {
-        const hb = (s.headBreakdown || []).find((h) => h.speciesHeadId === selectedHeadId);
-        if (hb) {
+        const matchedHbs = (s.headBreakdown || []).filter((h) => activeHeadIds.includes(h.speciesHeadId));
+        if (matchedHbs.length > 0) {
+          if (matchedHbs.length === (s.headBreakdown || []).length) return s;
+          const weightKg = matchedHbs.reduce((sum, h) => sum + (h.weightKg || 0), 0);
+          const cartonsCount = matchedHbs.reduce((sum, h) => sum + (h.cartonsCount || 0), 0);
+          const salesAmountUSD = matchedHbs.reduce((sum, h) => sum + (h.salesAmountUSD || 0), 0);
+          const salesAmountINR = matchedHbs.reduce((sum, h) => sum + (h.salesAmountINR || 0), 0);
+          const qtyRatio =
+            s.weightKg > 0
+              ? Math.min(1, Math.max(0, weightKg / s.weightKg))
+              : matchedHbs.reduce((sum, h) => sum + (h.splitRatio || 0), 0);
           return {
             ...s,
-            weightKg: hb.weightKg,
-            cartonsCount: hb.cartonsCount,
-            salesAmountUSD: hb.salesAmountUSD,
-            salesAmountINR: hb.salesAmountINR,
-            drawbackReceived: Number((s.drawbackReceived * hb.splitRatio).toFixed(2)),
-            rodtepReceived: Number((s.rodtepReceived * hb.splitRatio).toFixed(2)),
+            weightKg,
+            cartonsCount,
+            salesAmountUSD,
+            salesAmountINR,
+            drawbackReceived: Number((s.drawbackReceived * qtyRatio).toFixed(2)),
+            rodtepReceived: Number((s.rodtepReceived * qtyRatio).toFixed(2)),
           };
         }
-        return s.speciesHeadId === selectedHeadId ? s : null;
+        return activeHeadIds.includes(s.speciesHeadId) ? s : null;
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
   }, [performanceSales, filters, selectedHeadId]);
@@ -239,10 +252,10 @@ export const SpeciesLedgerView: React.FC = () => {
         }
 
         const ratio =
-          fullUsd > 0
-            ? Math.min(1, Math.max(0, matchedUsd / fullUsd))
-            : fullWeight > 0
+          fullWeight > 0
             ? Math.min(1, Math.max(0, matchedWeight / fullWeight))
+            : fullUsd > 0
+            ? Math.min(1, Math.max(0, matchedUsd / fullUsd))
             : 1;
 
         const breakdown = getSettledInvoiceShortfallBreakdown(inv);
