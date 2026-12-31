@@ -48,12 +48,12 @@ import {
   Repeat
 } from 'lucide-react';
 
-export type ActiveModuleType = 'home' | 'purchase' | 'production' | 'sales' | 'inventory' | 'performance' | 'bank';
+export type ActiveModuleType = 'home' | 'purchase' | 'production' | 'sales' | 'inventory' | 'performance' | 'export-expenses' | 'bank';
 
 interface NavbarProps {
   activeModule: ActiveModuleType;
   onModuleChange: (module: ActiveModuleType) => void;
-  onNavigateTab: (module: 'purchase' | 'production' | 'sales' | 'inventory' | 'performance' | 'bank', tab: string) => void;
+  onNavigateTab: (module: 'purchase' | 'production' | 'sales' | 'inventory' | 'performance' | 'export-expenses' | 'bank', tab: string) => void;
   onOpenMobileMenu?: () => void;
   onOpenCommandPalette: () => void;
 }
@@ -71,7 +71,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const { reduceTransparency, setReduceTransparency, reduceMotion, setReduceMotion, ambientGlow, setAmbientGlow, plainBackground, setPlainBackground } = useLiquidGlass();
   const [showProfile, setShowProfile] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
-  const [activeMegaMenu, setActiveMegaMenu] = useState<'purchase' | 'production' | 'sales' | 'inventory' | 'performance' | 'bank' | null>(null);
+  const [activeMegaMenu, setActiveMegaMenu] = useState<'purchase' | 'production' | 'sales' | 'inventory' | 'performance' | 'export-expenses' | 'bank' | null>(null);
 
   const megaMenuRef = useRef<HTMLDivElement>(null);
 
@@ -310,7 +310,19 @@ export const Navbar: React.FC<NavbarProps> = ({
     }
   ];
 
-  const handleMenuSelect = (module: 'purchase' | 'production' | 'sales' | 'inventory' | 'performance' | 'bank', tabId: string) => {
+  const exportExpensesGroups = [
+    {
+      title: 'EXPORT EXPENSES',
+      items: [
+        { id: 'exp-dashboard', label: 'Export Expenses Dashboard', icon: BarChart3, desc: 'Overview & component totals', show: true },
+        { id: 'exp-invoice-entry', label: 'Invoice-Wise Expenses', icon: Receipt, desc: 'EIA, Carton, Cover, Freight, Buyer Agent & all heads', show: true },
+        { id: 'exp-by-component', label: 'Component-Wise Breakdown', icon: Layers, desc: 'Switch between Freight, Commission, Loading, Bata, etc.', show: true },
+        { id: 'exp-import', label: 'Import Export Expenses', icon: FileSpreadsheet, desc: 'Upload Excel/CSV with Freight & Agent details', show: true },
+      ]
+    }
+  ];
+
+  const handleMenuSelect = (module: 'purchase' | 'production' | 'sales' | 'inventory' | 'performance' | 'export-expenses' | 'bank', tabId: string) => {
     setActiveMegaMenu(null);
     onNavigateTab(module, tabId);
   };
@@ -506,6 +518,25 @@ export const Navbar: React.FC<NavbarProps> = ({
               </button>
             </div>
 
+            {/* Export Expenses Pill with Dropdown indicator */}
+            <div className="relative">
+              <button
+                onClick={() => {
+                  onModuleChange('export-expenses');
+                  setActiveMegaMenu(activeMegaMenu === 'export-expenses' ? null : 'export-expenses');
+                }}
+                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full transition-all ${
+                  activeModule === 'export-expenses'
+                    ? 'bg-rose-600 text-white shadow-2xs font-bold'
+                    : 'text-ink-700 hover:text-rose-700 hover:bg-white/80'
+                }`}
+              >
+                <Receipt className="w-3.5 h-3.5" />
+                <span>Export Expenses</span>
+                <ChevronDown className={`w-3 h-3 transition-transform ${activeMegaMenu === 'export-expenses' ? 'rotate-180' : ''}`} />
+              </button>
+            </div>
+
             {/* Bank and Transactions Pill with Dropdown indicator */}
             <div className="relative">
               <button
@@ -554,6 +585,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                     ? salesGroups
                     : activeMegaMenu === 'inventory'
                     ? inventoryGroups
+                    : activeMegaMenu === 'export-expenses'
+                    ? exportExpensesGroups
                     : activeMegaMenu === 'bank'
                     ? bankGroups
                     : performanceGroups

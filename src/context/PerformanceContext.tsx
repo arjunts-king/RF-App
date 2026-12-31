@@ -307,11 +307,15 @@ export const PerformanceProvider: React.FC<{ children: React.ReactNode; financia
         cartonExpense?: number;
         cover?: number;
         freightTotal?: number;
+        freightProvider?: string;
+        freightContainerNo?: string;
+        freightBlNo?: string;
         courierTotal?: number;
         freezingCharge?: number;
         ice?: number;
         commissionExpense?: number;
         commissionBuyerAgent?: number;
+        buyerAgentName?: string;
         cnfChargesJeby?: number;
         containerLoadingExpense?: number;
         containerBata?: number;
@@ -349,12 +353,16 @@ export const PerformanceProvider: React.FC<{ children: React.ReactNode; financia
             cover: expenses.cover !== undefined ? Number((expenses.cover * ratio).toFixed(2)) : row.cover,
             freight: expenses.freightTotal !== undefined ? Number((expenses.freightTotal * ratio).toFixed(2)) : row.freight,
             freightEnteredTotal: expenses.freightTotal !== undefined ? expenses.freightTotal : row.freightEnteredTotal,
+            freightProvider: expenses.freightProvider !== undefined ? expenses.freightProvider : row.freightProvider,
+            freightContainerNo: expenses.freightContainerNo !== undefined ? expenses.freightContainerNo : row.freightContainerNo,
+            freightBlNo: expenses.freightBlNo !== undefined ? expenses.freightBlNo : row.freightBlNo,
             courier: expenses.courierTotal !== undefined ? Number((expenses.courierTotal * ratio).toFixed(2)) : row.courier,
             courierEnteredTotal: expenses.courierTotal !== undefined ? expenses.courierTotal : row.courierEnteredTotal,
             freezingCharge: expenses.freezingCharge !== undefined ? Number((expenses.freezingCharge * ratio).toFixed(2)) : row.freezingCharge,
             ice: expenses.ice !== undefined ? Number((expenses.ice * ratio).toFixed(2)) : row.ice,
             commissionExpense: expenses.commissionExpense !== undefined ? Number((expenses.commissionExpense * ratio).toFixed(2)) : (row.commissionExpense || 0),
             commissionBuyerAgent: expenses.commissionBuyerAgent !== undefined ? Number((expenses.commissionBuyerAgent * ratio).toFixed(2)) : (row.commissionBuyerAgent || 0),
+            buyerAgentName: expenses.buyerAgentName !== undefined ? expenses.buyerAgentName : row.buyerAgentName,
             cnfChargesJeby: expenses.cnfChargesJeby !== undefined ? Number((expenses.cnfChargesJeby * ratio).toFixed(2)) : (row.cnfChargesJeby || 0),
             containerLoadingExpense: expenses.containerLoadingExpense !== undefined ? Number((expenses.containerLoadingExpense * ratio).toFixed(2)) : (row.containerLoadingExpense || 0),
             containerBata: expenses.containerBata !== undefined ? Number((expenses.containerBata * ratio).toFixed(2)) : (row.containerBata || 0),
@@ -606,12 +614,16 @@ export const PerformanceProvider: React.FC<{ children: React.ReactNode; financia
           cover: existingExp?.cover ?? 0,
           freight: existingExp?.freight ?? 0,
           freightEnteredTotal: existingExp?.freightEnteredTotal,
+          freightProvider: existingExp?.freightProvider ?? '',
+          freightContainerNo: existingExp?.freightContainerNo || invoice.containerNo || '',
+          freightBlNo: existingExp?.freightBlNo || invoice.billOfLadingNo || '',
           courier: existingExp?.courier ?? 0,
           courierEnteredTotal: existingExp?.courierEnteredTotal,
           freezingCharge: existingExp?.freezingCharge ?? 0,
           ice: existingExp?.ice ?? 0,
           commissionExpense: existingExp?.commissionExpense ?? 0,
           commissionBuyerAgent: existingExp?.commissionBuyerAgent ?? 0,
+          buyerAgentName: existingExp?.buyerAgentName ?? '',
           cnfChargesJeby: existingExp?.cnfChargesJeby ?? 0,
           containerLoadingExpense: existingExp?.containerLoadingExpense ?? 0,
           containerBata: existingExp?.containerBata ?? 0,

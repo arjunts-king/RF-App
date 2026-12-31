@@ -35,14 +35,14 @@ import {
 interface CommandPaletteProps {
   isOpen: boolean;
   onClose: () => void;
-  onNavigate: (module: 'purchase' | 'production' | 'sales' | 'inventory' | 'performance' | 'bank' | 'home', tab: string) => void;
+  onNavigate: (module: 'purchase' | 'production' | 'sales' | 'inventory' | 'performance' | 'export-expenses' | 'bank' | 'home', tab: string) => void;
 }
 
 interface PaletteItem {
   id: string;
   title: string;
   subtitle: string;
-  module: 'purchase' | 'production' | 'sales' | 'inventory' | 'performance' | 'bank' | 'home';
+  module: 'purchase' | 'production' | 'sales' | 'inventory' | 'performance' | 'export-expenses' | 'bank' | 'home';
   tab: string;
   icon: any;
   category: string;
@@ -370,6 +370,44 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       icon: FileSpreadsheet,
       category: 'Bank and Transactions',
       permission: permissions.canCreateEditBankTransactions
+    },
+
+    // Export Expenses Module
+    {
+      id: 'exp-dashboard',
+      title: 'Export Expenses Dashboard',
+      subtitle: 'Component totals & invoice expense status',
+      module: 'export-expenses',
+      tab: 'exp-dashboard',
+      icon: BarChart3,
+      category: 'Export Expenses'
+    },
+    {
+      id: 'exp-invoice-entry',
+      title: 'Invoice-Wise Export Expenses',
+      subtitle: 'EIA, Carton, Cover, Freight (Provider/Cont/BL), Buyer Agent & all heads',
+      module: 'export-expenses',
+      tab: 'exp-invoice-entry',
+      icon: Receipt,
+      category: 'Export Expenses'
+    },
+    {
+      id: 'exp-by-component',
+      title: 'Export Expenses by Component',
+      subtitle: 'View and edit by EIA, Freight, Commission, Loading, Bata, etc.',
+      module: 'export-expenses',
+      tab: 'exp-by-component',
+      icon: Layers,
+      category: 'Export Expenses'
+    },
+    {
+      id: 'exp-import',
+      title: 'Import Export Expenses (Excel)',
+      subtitle: 'Download template and import invoice-wise export expenses',
+      module: 'export-expenses',
+      tab: 'exp-import',
+      icon: FileSpreadsheet,
+      category: 'Export Expenses'
     },
 
     // Production Screens

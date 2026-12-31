@@ -68,11 +68,17 @@ const ExpenseAnalysisView = lazy(() => import('./components/performance/ExpenseA
 const SalesAnalysisView = lazy(() => import('./components/performance/SalesAnalysisView').then(m => ({ default: m.SalesAnalysisView })));
 const SpeciesLedgerView = lazy(() => import('./components/performance/SpeciesLedgerView').then(m => ({ default: m.SpeciesLedgerView })));
 const ExceptionReportView = lazy(() => import('./components/performance/ExceptionReportView').then(m => ({ default: m.ExceptionReportView })));
-const PerformanceExcelImportView = lazy(() => import('./components/performance/PerformanceExcelImportView').then(m => ({ default: m.PerformanceExcelImportView })));
-const PerformanceAuditView = lazy(() => import('./components/performance/PerformanceAuditView').then(m => ({ default: m.PerformanceAuditView })));
+import { PerformanceExcelImportView } from './components/performance/PerformanceExcelImportView';
+import { PerformanceAuditView } from './components/performance/PerformanceAuditView';
 
 import { BankSidebar, BankNavTab } from './components/bank/BankSidebar';
 import { BankProvider } from './context/BankContext';
+import { ExportExpensesSidebar, ExportExpensesNavTab } from './components/export-expenses/ExportExpensesSidebar';
+import { ExportExpenseFieldKey } from './components/export-expenses/exportExpenseConstants';
+const ExportExpensesDashboard = lazy(() => import('./components/export-expenses/ExportExpensesDashboard').then(m => ({ default: m.ExportExpensesDashboard })));
+const ExportExpensesInvoiceView = lazy(() => import('./components/export-expenses/ExportExpensesInvoiceView').then(m => ({ default: m.ExportExpensesInvoiceView })));
+const ExportExpensesComponentView = lazy(() => import('./components/export-expenses/ExportExpensesComponentView').then(m => ({ default: m.ExportExpensesComponentView })));
+const ExportExpensesImportView = lazy(() => import('./components/export-expenses/ExportExpensesImportView').then(m => ({ default: m.ExportExpensesImportView })));
 const BankDashboard = lazy(() => import('./components/bank/BankDashboard').then(m => ({ default: m.BankDashboard })));
 const TransactionsRegisterView = lazy(() => import('./components/bank/TransactionsRegisterView').then(m => ({ default: m.TransactionsRegisterView })));
 const BankAccountLedgerView = lazy(() => import('./components/bank/BankAccountLedgerView').then(m => ({ default: m.BankAccountLedgerView })));
@@ -114,6 +120,8 @@ const MainLayout: React.FC = () => {
   const [editingSalesInvoiceId, setEditingSalesInvoiceId] = useState<string | null>(null);
   const [inventoryTab, setInventoryTab] = useState<InventoryNavTab>('inv-dashboard');
   const [performanceTab, setPerformanceTab] = useState<PerformanceNavTab>('perf-dashboard');
+  const [exportExpensesTab, setExportExpensesTab] = useState<ExportExpensesNavTab>('exp-dashboard');
+  const [selectedExportComponent, setSelectedExportComponent] = useState<ExportExpenseFieldKey>('eiaExpense');
   const [bankTab, setBankTab] = useState<BankNavTab>('bank-dashboard');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
@@ -137,7 +145,7 @@ const MainLayout: React.FC = () => {
     setSalesTab(tab);
   };
 
-  const handleNavigateDirect = (module: 'purchase' | 'production' | 'sales' | 'inventory' | 'performance' | 'bank' | 'home', tab: string) => {
+  const handleNavigateDirect = (module: 'purchase' | 'production' | 'sales' | 'inventory' | 'performance' | 'export-expenses' | 'bank' | 'home', tab: string) => {
     if (module === 'home') {
       setActiveModule('home');
       return;
@@ -153,6 +161,8 @@ const MainLayout: React.FC = () => {
       setInventoryTab(tab as InventoryNavTab);
     } else if (module === 'performance') {
       setPerformanceTab(tab as PerformanceNavTab);
+    } else if (module === 'export-expenses') {
+      setExportExpensesTab(tab as ExportExpensesNavTab);
     } else if (module === 'bank') {
       setBankTab(tab as BankNavTab);
     }
@@ -203,6 +213,8 @@ const MainLayout: React.FC = () => {
               <SalesSidebar activeTab={salesTab} onTabChange={handleSelectSalesTab} />
             ) : activeModule === 'inventory' ? (
               <InventorySidebar activeTab={inventoryTab} onTabChange={setInventoryTab} />
+            ) : activeModule === 'export-expenses' ? (
+              <ExportExpensesSidebar activeTab={exportExpensesTab} onTabChange={setExportExpensesTab} />
             ) : activeModule === 'bank' ? (
               <BankSidebar activeTab={bankTab} onTabChange={setBankTab} />
             ) : (
@@ -229,6 +241,8 @@ const MainLayout: React.FC = () => {
                       ? 'Production Menu'
                       : activeModule === 'performance'
                       ? 'Performance Analysis'
+                      : activeModule === 'export-expenses'
+                      ? 'Export Expenses'
                       : activeModule === 'bank'
                       ? 'Bank and Transactions'
                       : 'Commercial Export Menu'}
@@ -295,6 +309,14 @@ const MainLayout: React.FC = () => {
                 </button>
                 <button
                   onClick={() => {
+                    setActiveModule('export-expenses');
+                  }}
+                  className={`py-1.5 rounded-lg transition ${activeModule === 'export-expenses' ? 'bg-rose-600 text-white' : 'text-ink-700 hover:bg-white'}`}
+                >
+                  Exp
+                </button>
+                <button
+                  onClick={() => {
                     setActiveModule('bank');
                   }}
                   className={`py-1.5 rounded-lg transition ${activeModule === 'bank' ? 'bg-rose-600 text-white' : 'text-ink-700 hover:bg-white'}`}
@@ -342,6 +364,14 @@ const MainLayout: React.FC = () => {
                     activeTab={performanceTab}
                     onTabChange={(tab) => {
                       setPerformanceTab(tab);
+                      setIsMobileMenuOpen(false);
+                    }}
+                  />
+                ) : activeModule === 'export-expenses' ? (
+                  <ExportExpensesSidebar
+                    activeTab={exportExpensesTab}
+                    onTabChange={(tab) => {
+                      setExportExpensesTab(tab);
                       setIsMobileMenuOpen(false);
                     }}
                   />
@@ -565,6 +595,22 @@ const MainLayout: React.FC = () => {
                 <PerformanceExcelImportView onNavigate={(tab) => setPerformanceTab(tab as PerformanceNavTab)} />
               )}
               {performanceTab === 'perf-audit' && <PerformanceAuditView />}
+            </>
+          ) : activeModule === 'export-expenses' ? (
+            <>
+              {exportExpensesTab === 'exp-dashboard' && (
+                <ExportExpensesDashboard
+                  onNavigate={(tab, componentKey) => {
+                    if (componentKey) setSelectedExportComponent(componentKey);
+                    setExportExpensesTab(tab);
+                  }}
+                />
+              )}
+              {exportExpensesTab === 'exp-invoice-entry' && <ExportExpensesInvoiceView />}
+              {exportExpensesTab === 'exp-by-component' && (
+                <ExportExpensesComponentView initialComponent={selectedExportComponent} />
+              )}
+              {exportExpensesTab === 'exp-import' && <ExportExpensesImportView />}
             </>
           ) : (
             <>

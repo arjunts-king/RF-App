@@ -891,12 +891,16 @@ export interface PerformanceExpenseEntry {
   cover: number;
   freight: number;
   freightEnteredTotal?: number;
+  freightProvider?: string;
+  freightContainerNo?: string;
+  freightBlNo?: string;
   courier: number;
   courierEnteredTotal?: number;
   freezingCharge: number;
   ice: number;
   commissionExpense?: number;
   commissionBuyerAgent?: number;
+  buyerAgentName?: string;
   cnfChargesJeby?: number;
   containerLoadingExpense?: number;
   containerBata?: number;
