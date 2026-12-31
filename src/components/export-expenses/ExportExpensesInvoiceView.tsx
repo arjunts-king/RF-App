@@ -217,7 +217,8 @@ export const ExportExpensesInvoiceView: React.FC = () => {
     <div className="space-y-5">
       <PageHeader
         title="Invoice-Wise Export Expenses"
-        subtitle="Enter and edit all export expense heads, Freight Provider / Container / B/L, and Buyer Agent per invoice"
+        subtitle="Enter and edit all export expense heads, Freight Provider / Container / B/L, and Buyer Agent per invoice (live-synced to Performance Direct Expenses)"
+        badge="Synced with Performance"
         primaryAction={{
           label: 'Export Excel',
           icon: FileSpreadsheet,

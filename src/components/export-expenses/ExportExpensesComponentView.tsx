@@ -96,6 +96,10 @@ export const ExportExpensesComponentView: React.FC<ExportExpensesComponentViewPr
       const updated: PerformanceExpenseEntry = {
         ...existing,
         ...patch,
+        freightEnteredTotal:
+          patch.freight !== undefined ? Number(patch.freight) || 0 : existing.freightEnteredTotal,
+        courierEnteredTotal:
+          patch.courier !== undefined ? Number(patch.courier) || 0 : existing.courierEnteredTotal,
       };
       updated.grandTotal = computeExpenseGrandTotal(updated);
       updated.expensesComplete = updated.grandTotal > 0;
@@ -161,7 +165,8 @@ export const ExportExpensesComponentView: React.FC<ExportExpensesComponentViewPr
     <div className="space-y-5">
       <PageHeader
         title={`Component View · ${activeComponent.label}`}
-        subtitle={activeComponent.description}
+        subtitle={`${activeComponent.description} (live-synced to Performance Direct Expenses)`}
+        badge="Synced with Performance"
         primaryAction={
           dirtyCount > 0
             ? {
