@@ -9,6 +9,7 @@ import { formatINR, formatDDMMYYYY, isDateInLockedPeriod } from '../../utils/per
 import {
   EXPORT_EXPENSE_COMPONENTS,
   ExportExpenseFieldKey,
+  compareInvoiceNoAsc,
   getExportExpenseValue,
 } from './exportExpenseConstants';
 import { FileSpreadsheet, Search, Save, CheckCircle2, Lock } from 'lucide-react';
@@ -58,7 +59,7 @@ export const ExportExpensesComponentView: React.FC<ExportExpensesComponentViewPr
           (e.buyerAgentName || '').toLowerCase().includes(q)
         );
       })
-      .sort((a, b) => b.invoiceDate.localeCompare(a.invoiceDate));
+      .sort((a, b) => compareInvoiceNoAsc(a.invoiceNo, b.invoiceNo));
   }, [performanceExpenses, search]);
 
   const getMergedValue = (entry: PerformanceExpenseEntry, field: keyof PerformanceExpenseEntry) => {

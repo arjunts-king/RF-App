@@ -5,6 +5,7 @@ import { usePerformance, computeExpenseGrandTotal } from '../../context/Performa
 import { useAuth } from '../../context/AuthContext';
 import { PageHeader } from '../common/PageHeader';
 import { formatINR, isDateInLockedPeriod } from '../../utils/performanceHelpers';
+import { compareInvoiceNoAsc } from './exportExpenseConstants';
 import {
   FileSpreadsheet,
   Upload,
@@ -97,6 +98,7 @@ export const ExportExpensesImportView: React.FC = () => {
     ];
     const sampleRows = performanceExpenses
       .filter((e) => !e.isDeleted && !e.isVoided)
+      .sort((a, b) => compareInvoiceNoAsc(a.invoiceNo, b.invoiceNo))
       .slice(0, 10)
       .map((e) => [
         e.invoiceNo,

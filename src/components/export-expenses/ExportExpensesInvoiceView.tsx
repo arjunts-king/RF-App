@@ -10,6 +10,7 @@ import { PerformanceExpenseEntry } from '../../types';
 import { formatINR, formatDDMMYYYY, isDateInLockedPeriod } from '../../utils/performanceHelpers';
 import {
   EXPORT_EXPENSE_COMPONENTS,
+  compareInvoiceNoAsc,
   getExportExpenseValue,
 } from './exportExpenseConstants';
 import {
@@ -69,7 +70,7 @@ export const ExportExpensesInvoiceView: React.FC = () => {
         }
         return true;
       })
-      .sort((a, b) => b.invoiceDate.localeCompare(a.invoiceDate));
+      .sort((a, b) => compareInvoiceNoAsc(a.invoiceNo, b.invoiceNo));
   }, [performanceExpenses, search, dateFrom, dateTo, statusFilter]);
 
   const paginated = useMemo(() => {

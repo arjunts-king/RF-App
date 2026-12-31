@@ -99,3 +99,13 @@ export function getExportExpenseValue(
 ): number {
   return Number((entry as unknown as Record<string, unknown>)[key]) || 0;
 }
+
+/**
+ * Natural ascending sort by invoice number (e.g. 01, 02, ..., 100).
+ */
+export function compareInvoiceNoAsc(aNo: string, bNo: string): number {
+  return (aNo || '').trim().localeCompare((bNo || '').trim(), undefined, {
+    numeric: true,
+    sensitivity: 'base',
+  });
+}
